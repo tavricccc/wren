@@ -9,6 +9,8 @@ import (
 
 type Settings struct {
 	Accent string `json:"accent"`
+	// NoWinKey keeps the Start menu on a lone Win press.
+	NoWinKey bool `json:"noWinKey,omitempty"`
 }
 
 func path() string {

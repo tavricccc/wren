@@ -18,6 +18,7 @@ import (
 	"wingo/internal/monitor"
 	"wingo/internal/popup"
 	"wingo/internal/settings"
+	"wingo/internal/winkey"
 )
 
 type app struct {
@@ -128,6 +129,14 @@ func (a *app) ready() {
 		{Label: "開啟監控", Click: func(*mygo.MenuItem, *mygo.Window) { a.togglePopup() }},
 		{Label: "開啟啟動器", Accelerator: "Alt+Space", Click: func(*mygo.MenuItem, *mygo.Window) { a.showLauncher("") }},
 		{Label: "主色", Submenu: accents},
+		{Label: "Win 鍵開啟啟動器", Type: mygo.MenuItemCheckbox, Checked: !a.prefs.NoWinKey,
+			Click: func(it *mygo.MenuItem, _ *mygo.Window) {
+				a.prefs.NoWinKey = !it.Checked
+				if err := a.prefs.Save(); err != nil {
+					log.Print("settings: ", err)
+				}
+				a.setWinKey()
+			}},
 		mygo.Separator(),
 		{Label: "結束 wingo", Role: mygo.RoleQuit},
 	})
@@ -136,6 +145,8 @@ func (a *app) ready() {
 	if err := mygo.GlobalShortcut.Register("Alt+Space", a.toggleLauncher); err != nil {
 		log.Print("shortcut: ", err)
 	}
+	a.setWinKey()
+	mygo.App.OnWillQuit(func(*mygo.QuitEvent) { winkey.Stop() })
 	a.tray.OnClick(a.togglePopup)
 	a.tray.OnRightClick(func() {
 		a.panel.Hide()
@@ -159,6 +170,18 @@ func (a *app) ready() {
 			}
 		})
 	})
+}
+
+// setWinKey hooks or unhooks the Win key as the settings say.
+func (a *app) setWinKey() {
+	winkey.Stop()
+	if a.prefs.NoWinKey {
+		return
+	}
+	// the hook thread must not wait on the main thread
+	if err := winkey.Start(func() { go mygo.RunOnMain(a.toggleLauncher) }); err != nil {
+		log.Print("win key: ", err)
+	}
 }
 
 // trayIcon: four rounded tiles, a bento.
