@@ -25,6 +25,11 @@ func Run(interval time.Duration, stop <-chan struct{}, emit func(*Data)) {
 	ss := sys.NewSampler()
 	defer ss.Close()
 	sc := svc.NewClient(interval)
+	var (
+		last   *svc.Reading // the reading rates were last computed from
+		prevAt time.Time
+		rates  map[uint32]float64
+	)
 	t := time.NewTicker(interval)
 	defer t.Stop()
 	for {
@@ -42,6 +47,17 @@ func Run(interval time.Duration, stop <-chan struct{}, emit func(*Data)) {
 				if st.CPUTemp == 0 {
 					d.Sys.CPUTemp = r.CPUTemp
 				}
+				// the client polls on its own clock: a reading seen
+				// before keeps the rates it gave
+				if r != last {
+					if last != nil {
+						rates = netRates(r.Net, last.Net, time.Since(prevAt))
+					}
+					last, prevAt = r, time.Now()
+				}
+				for _, p := range snap.List {
+					p.NetRate = rates[p.PID]
+				}
 			}
 			emit(d)
 		}
@@ -51,4 +67,17 @@ func Run(interval time.Duration, stop <-chan struct{}, emit func(*Data)) {
 		case <-t.C:
 		}
 	}
+}
+
+// netRates is each process's bytes per second between two readings.
+func netRates(cur, prev map[uint32][2]uint64, dt time.Duration) map[uint32]float64 {
+	out := map[uint32]float64{}
+	for pid, c := range cur {
+		o, ok := prev[pid]
+		if !ok || c[0] < o[0] || c[1] < o[1] || dt <= 0 {
+			continue
+		}
+		out[pid] = float64(c[0]-o[0]+c[1]-o[1]) / dt.Seconds()
+	}
+	return out
 }

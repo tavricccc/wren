@@ -369,7 +369,7 @@ func (p *Popup) procCard(c *ui.Context) {
 			}
 		})
 		rows := p.visible(m.score, m.min)
-		if p.sort == 4 && len(rows) == 0 && p.filter == "" {
+		if p.sort == 4 && !p.Data.Svc {
 			ui.Text(c, "各程序流量需要 wingo 服務").FontSize(11).TextColor(pal.faint).Padding(4, 6)
 			ui.Spacer(c)
 			return
@@ -509,3 +509,6 @@ func openFolder(dir string) {
 
 // SetView picks the tab: 0 monitor, 1 agents, 2 ports.
 func (p *Popup) SetView(view int) { p.view = view }
+
+// SetSort picks the process list's order, an index into sorts.
+func (p *Popup) SetSort(i int) { p.sort = max(0, min(i, len(sorts)-1)) }

@@ -94,6 +94,7 @@ type Sensors struct {
 	mu   sync.Mutex
 	cpu  *cpuTemp
 	err  error
+	net  *netTrace
 	last Reading
 	at   time.Time
 }
@@ -101,6 +102,7 @@ type Sensors struct {
 func NewSensors() *Sensors {
 	s := &Sensors{}
 	s.cpu, s.err = openCPUTemp()
+	s.net, _ = startNetTrace() // without it the UI shows no per-process net
 	return s
 }
 
@@ -119,6 +121,9 @@ func (s *Sensors) Read() Reading {
 		}
 	} else if s.err != nil {
 		r.Err = s.err.Error()
+	}
+	if s.net != nil {
+		r.Net = s.net.totals()
 	}
 	s.last, s.at = r, time.Now()
 	return r
