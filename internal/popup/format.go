@@ -1,0 +1,74 @@
+package popup
+
+import (
+	"fmt"
+	"time"
+)
+
+// bytesShort: 881M, 1.9G, 412K.
+func bytesShort(b float64) string {
+	switch {
+	case b >= 1<<40:
+		return trim(b/(1<<40)) + "T"
+	case b >= 1<<30:
+		return trim(b/(1<<30)) + "G"
+	case b >= 1<<20:
+		return fmt.Sprintf("%.0fM", b/(1<<20))
+	case b >= 1<<10:
+		return fmt.Sprintf("%.0fK", b/(1<<10))
+	}
+	return fmt.Sprintf("%.0fB", b)
+}
+
+func trim(v float64) string {
+	if v >= 100 {
+		return fmt.Sprintf("%.0f", v)
+	}
+	return fmt.Sprintf("%.1f", v)
+}
+
+// rate splits a speed into number and unit: "2.1", "MB/s".
+func rate(b float64) (string, string) {
+	switch {
+	case b >= 1<<30:
+		return trim(b / (1 << 30)), "GB/s"
+	case b >= 1<<20:
+		return trim(b / (1 << 20)), "MB/s"
+	case b >= 1<<10:
+		return fmt.Sprintf("%.0f", b/(1<<10)), "KB/s"
+	}
+	return fmt.Sprintf("%.0f", b), "B/s"
+}
+
+// dur: 40s, 6m, 2h, 3d.
+func dur(d time.Duration) string {
+	switch {
+	case d < time.Minute:
+		return fmt.Sprintf("%ds", int(d.Seconds()))
+	case d < time.Hour:
+		return fmt.Sprintf("%dm", int(d.Minutes()))
+	case d < 48*time.Hour:
+		return fmt.Sprintf("%dh", int(d.Hours()))
+	}
+	return fmt.Sprintf("%dd", int(d.Hours()/24))
+}
+
+// durLong: 2h 13m.
+func durLong(d time.Duration) string {
+	h := int(d.Hours())
+	m := int(d.Minutes()) % 60
+	switch {
+	case h >= 48:
+		return fmt.Sprintf("%dd %dh", h/24, h%24)
+	case h > 0:
+		return fmt.Sprintf("%dh %dm", h, m)
+	}
+	return fmt.Sprintf("%dm", m)
+}
+
+func pct(v float64) string {
+	if v < 10 {
+		return fmt.Sprintf("%.1f%%", v)
+	}
+	return fmt.Sprintf("%.0f%%", v)
+}

@@ -1,0 +1,50 @@
+package main
+
+import (
+	"fmt"
+	"log"
+	"os"
+	"time"
+
+	"github.com/egoist/mygo"
+)
+
+// With WINGO_SHOT=<file.png>, wingo opens the popup, saves a capture of it
+// and quits: for checking the layout without clicking.
+func (a *app) maybeShot() {
+	out := os.Getenv("WINGO_SHOT")
+	if out == "" {
+		return
+	}
+	go func() {
+		time.Sleep(2500 * time.Millisecond)
+		mygo.RunOnMain(a.togglePopup)
+		time.Sleep(time.Duration(envInt("WINGO_SHOT_WAIT", 1500)) * time.Millisecond)
+		mygo.RunOnMain(func() {
+			if a.panel == nil {
+				log.Print("shot: no panel")
+				mygo.App.Quit()
+				return
+			}
+			png, err := a.panel.CapturePage()
+			if err != nil {
+				log.Print("shot: ", err)
+			} else {
+				_ = os.WriteFile(out, png, 0o644)
+			}
+			if os.Getenv("WINGO_SHOT_KEEP") == "" {
+				mygo.App.Quit()
+			}
+		})
+	}()
+}
+
+func envInt(k string, d int) int {
+	var n int
+	if _, err := fmtSscan(os.Getenv(k), &n); err != nil || n <= 0 {
+		return d
+	}
+	return n
+}
+
+func fmtSscan(s string, n *int) (int, error) { return fmt.Sscan(s, n) }
