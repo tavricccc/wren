@@ -15,7 +15,7 @@ import (
 
 // agentsCard lists the processes agents started, by agent.
 func (p *Popup) agentsCard(c *ui.Context) {
-	p.card(c, 1).Children(func() { p.agents(c) })
+	p.agents(c)
 }
 
 func (p *Popup) selected() *proc.Process {
@@ -29,7 +29,7 @@ func (p *Popup) selected() *proc.Process {
 func (p *Popup) agents(c *ui.Context) {
 	pal := p.pal
 	now := p.Data.Procs.At
-	ui.Scroll(c.Key("agents")).Grow(1).Basis(0).MinHeight(0).Gap(6).Children(func() {
+	ui.Scroll(c.Key("agents")).Grow(1).Basis(0).MinHeight(0).Gap(8).Children(func() {
 		shown := 0
 		for _, g := range p.Data.Procs.Groups {
 			var rows []*proc.Process
@@ -46,7 +46,7 @@ func (p *Popup) agents(c *ui.Context) {
 			if g.Root != nil {
 				gid += strconv.FormatInt(g.Root.Created, 36)
 			}
-			box := ui.Column(c.Key(gid)).Gap(2).Padding(8, 10).Radius(14).Background(pal.chip)
+			box := ui.Column(c.Key(gid)).Gap(2).Padding(10, 12, 8, 14).Radius(18).Background(pal.card).Border(1, pal.cardBorder)
 			if g.Orphan {
 				box.Background(ui.Transparent).Border(1, pal.faint).BorderStyle(ui.BorderDashed)
 			}
@@ -85,7 +85,7 @@ func (p *Popup) agents(c *ui.Context) {
 			})
 		}
 		if shown == 0 {
-			ui.Text(c, "沒有 agent 啟動的程序").TextColor(pal.faint).Padding(8, 4)
+			ui.Text(c, "沒有 agent 啟動的程序").TextColor(pal.faint).Padding(16).Radius(18).Background(pal.card).Border(1, pal.cardBorder)
 		}
 	})
 }
