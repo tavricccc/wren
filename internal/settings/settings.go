@@ -20,6 +20,10 @@ type Settings struct {
 	NetBits bool `json:"netBits,omitempty"`
 	// Hotkey opens the launcher, as an accelerator such as "Alt+Space".
 	Hotkey string `json:"hotkey,omitempty"`
+	// NoHotkey turns the launcher's shortcut off; the Win key stays on then.
+	NoHotkey bool `json:"noHotkey,omitempty"`
+	// Theme is "light", "dark", or "" to follow the system.
+	Theme string `json:"theme,omitempty"`
 }
 
 // DefaultHotkey opens the launcher unless the user chose another.

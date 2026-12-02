@@ -123,7 +123,7 @@ func (a *app) ready() {
 	menu := func() *mygo.Menu {
 		return mygo.NewMenu([]*mygo.MenuItem{
 			{Label: "開啟監控", Click: func(*mygo.MenuItem, *mygo.Window) { a.togglePopup() }},
-			{Label: "開啟啟動器", Accelerator: a.prefs.Hotkey, Click: func(*mygo.MenuItem, *mygo.Window) { a.showLauncher("") }},
+			{Label: "開啟啟動器", Accelerator: map[bool]string{false: a.prefs.Hotkey}[a.prefs.NoHotkey], Click: func(*mygo.MenuItem, *mygo.Window) { a.showLauncher("") }},
 			{Label: "設定…", Click: func(*mygo.MenuItem, *mygo.Window) { a.showPrefs() }},
 			mygo.Separator(),
 			{Label: "結束 wingo", Role: mygo.RoleQuit},
@@ -207,6 +207,10 @@ func main() {
 	a.pop.Accent = a.prefs.Accent
 	popup.SetFont(a.prefs.Font)
 	popup.NetBits = a.prefs.NetBits
+	if a.prefs.NoHotkey && a.prefs.NoWinKey {
+		a.prefs.NoWinKey = false // keep a way to open the launcher
+	}
+	mygo.Theme.SetSource(mygo.ThemeSource(a.prefs.Theme))
 	if v := os.Getenv("WINGO_ACCENT"); v != "" {
 		a.pop.Accent = v
 	}

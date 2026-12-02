@@ -2,6 +2,7 @@ package main
 
 import (
 	"log"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -75,6 +76,17 @@ func (v *prefsView) view(c *ui.Context) {
 			})
 		}
 
+		row("外觀", func() {
+			themes := []string{"", "light", "dark"}
+			sel := max(0, slices.Index(themes, a.prefs.Theme))
+			if ui.Segmented(c, &sel, "系統", "淺色", "深色").Changed() {
+				a.prefs.Theme = themes[sel]
+				mygo.Theme.SetSource(mygo.ThemeSource(a.prefs.Theme))
+				a.savePrefs()
+				a.restyle()
+			}
+		})
+
 		row("主色", func() {
 			ui.Row(c).Gap(8).Children(func() {
 				for _, ac := range popup.Accents {
@@ -141,11 +153,25 @@ func (v *prefsView) view(c *ui.Context) {
 			}
 		})
 
-		row("啟動器快捷鍵", func() { v.hotkeyField(c) })
+		row("啟動器快捷鍵", func() {
+			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+				if !a.prefs.NoHotkey {
+					v.hotkeyField(c)
+				}
+				// one way to open the launcher always stays
+				on := !a.prefs.NoHotkey
+				sw := ui.Switch(c, &on).Disabled(on && a.prefs.NoWinKey)
+				if sw.Changed() {
+					a.prefs.NoHotkey = !on
+					a.savePrefs()
+					a.registerHotkey()
+				}
+			})
+		})
 
 		row("Win 鍵開啟啟動器", func() {
 			on := !a.prefs.NoWinKey
-			if ui.Switch(c, &on).Changed() {
+			if ui.Switch(c, &on).Disabled(on && a.prefs.NoHotkey).Changed() {
 				a.prefs.NoWinKey = !on
 				a.savePrefs()
 				a.setWinKey()
@@ -252,6 +278,10 @@ func keyName(k ui.Key) string {
 
 // registerHotkey binds the launcher to the chosen combo.
 func (a *app) registerHotkey() {
+	mygo.GlobalShortcut.UnregisterAll()
+	if a.prefs.NoHotkey {
+		return
+	}
 	if err := mygo.GlobalShortcut.Register(a.prefs.Hotkey, a.toggleLauncher); err != nil {
 		log.Print("shortcut: ", err)
 	}
