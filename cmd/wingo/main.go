@@ -113,6 +113,7 @@ func (a *app) makePanel() {
 }
 
 func (a *app) ready() {
+	a.firstLogin()
 	var err error
 	a.tray, err = mygo.NewTray(mygo.TrayOptions{Icon: trayIcon(), ToolTip: "wingo"})
 	if err != nil {
@@ -142,6 +143,12 @@ func (a *app) ready() {
 					log.Print("settings: ", err)
 				}
 				a.setWinKey()
+			}},
+		{Label: "開機時啟動", Type: mygo.MenuItemCheckbox, Checked: mygo.App.OpenAtLogin(),
+			Click: func(it *mygo.MenuItem, _ *mygo.Window) {
+				if err := mygo.App.SetOpenAtLogin(it.Checked); err != nil {
+					log.Print("login: ", err)
+				}
 			}},
 		mygo.Separator(),
 		{Label: "結束 wingo", Role: mygo.RoleQuit},

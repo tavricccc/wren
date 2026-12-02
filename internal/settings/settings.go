@@ -11,6 +11,9 @@ type Settings struct {
 	Accent string `json:"accent"`
 	// NoWinKey keeps the Start menu on a lone Win press.
 	NoWinKey bool `json:"noWinKey,omitempty"`
+	// LoginSeen: the first run of the installed app has turned on opening
+	// at login, which the user may since have turned off.
+	LoginSeen bool `json:"loginSeen,omitempty"`
 }
 
 func path() string {

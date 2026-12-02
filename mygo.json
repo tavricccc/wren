@@ -1,0 +1,8 @@
+{
+  "name": "wingo",
+  "identifier": "com.wingo.app",
+  "version": "0.1.0",
+  "main": "./cmd/wingo",
+  "resources": ["third_party/everything/Everything64.dll", "third_party"],
+  "windows": { "installerInclude": "build/installer.nsh" }
+}

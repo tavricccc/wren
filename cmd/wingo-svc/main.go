@@ -1,7 +1,9 @@
 // wingo-svc is the privileged service behind wingo: CPU temperature
-// through PawnIO now, per-process network later.
+// through PawnIO and per-process network traffic through ETW.
 //
-//	wingo-svc install    register and start the service (administrator)
+//	wingo-svc setup      install PawnIO when missing, then install (administrator)
+//	wingo-svc install    copy itself to Program Files, register and start
+//	                     the service, or update the one installed (administrator)
 //	wingo-svc uninstall  stop and remove it (administrator)
 //	wingo-svc run        serve in the console, for debugging (administrator)
 //	wingo-svc read       print one reading from the running service
@@ -12,7 +14,9 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"golang.org/x/sys/windows"
@@ -37,6 +41,10 @@ func main() {
 	}
 	var err error
 	switch cmd {
+	case "setup":
+		if err = ensurePawnIO(); err == nil {
+			err = install()
+		}
 	case "install":
 		err = install()
 	case "uninstall":
@@ -48,7 +56,7 @@ func main() {
 	case "read":
 		err = read()
 	default:
-		err = fmt.Errorf("usage: %s install | uninstall | run | read", name)
+		err = fmt.Errorf("usage: %s setup | install | uninstall | run | read", name)
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -81,31 +89,86 @@ func (handler) Execute(_ []string, req <-chan svc.ChangeRequest, st chan<- svc.S
 	}
 }
 
+// home is where the service runs from: a folder only administrators can
+// write, since the service runs as LocalSystem.
+func home() string { return filepath.Join(os.Getenv("ProgramFiles"), "wingo") }
+
 func install() error {
-	exe, err := os.Executable()
-	if err != nil {
-		return err
-	}
-	exe, _ = filepath.Abs(exe)
 	m, err := mgr.Connect()
 	if err != nil {
 		return err
 	}
 	defer m.Disconnect()
-	if s, err := m.OpenService(name); err == nil {
-		s.Close()
-		return fmt.Errorf("%s is already installed", name)
-	}
-	s, err := m.CreateService(name, exe, mgr.Config{
+	cfg := mgr.Config{
 		DisplayName: "wingo sensors",
-		Description: "Reads CPU temperature for wingo through PawnIO.",
+		Description: "Reads CPU temperature and per-process network traffic for wingo.",
 		StartType:   mgr.StartAutomatic,
-	})
+	}
+	if s, err := m.OpenService(name); err == nil {
+		// an update: stop it, replace the binary, start it again
+		defer s.Close()
+		stop(s)
+		exe, err := place()
+		if err != nil {
+			return err
+		}
+		c, err := s.Config()
+		if err != nil {
+			return err
+		}
+		c.BinaryPathName, c.DisplayName, c.Description, c.StartType = exe, cfg.DisplayName, cfg.Description, cfg.StartType
+		if err := s.UpdateConfig(c); err != nil {
+			return err
+		}
+		return s.Start()
+	}
+	exe, err := place()
+	if err != nil {
+		return err
+	}
+	s, err := m.CreateService(name, exe, cfg)
 	if err != nil {
 		return err
 	}
 	defer s.Close()
 	return s.Start()
+}
+
+// place copies this executable into home, unless it runs from there, and
+// returns the copy's path.
+func place() (string, error) {
+	src, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
+	dst := filepath.Join(home(), name+".exe")
+	if a, _ := filepath.Abs(src); strings.EqualFold(a, dst) {
+		return dst, nil
+	}
+	if err := os.MkdirAll(home(), 0o755); err != nil {
+		return "", err
+	}
+	b, err := os.ReadFile(src)
+	if err != nil {
+		return "", err
+	}
+	tmp := dst + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o755); err != nil {
+		return "", err
+	}
+	return dst, os.Rename(tmp, dst)
+}
+
+// stop asks the service to stop and waits for it, up to five seconds.
+func stop(s *mgr.Service) {
+	st, err := s.Control(svc.Stop)
+	if err != nil {
+		return
+	}
+	for i := 0; i < 50 && st.State != svc.Stopped; i++ {
+		time.Sleep(100 * time.Millisecond)
+		st, _ = s.Query()
+	}
 }
 
 func uninstall() error {
@@ -118,14 +181,31 @@ func uninstall() error {
 	if err != nil {
 		return err
 	}
-	defer s.Close()
-	if st, err := s.Control(svc.Stop); err == nil {
-		for i := 0; i < 50 && st.State != svc.Stopped; i++ {
-			time.Sleep(100 * time.Millisecond)
-			st, _ = s.Query()
-		}
+	stop(s)
+	err = s.Delete()
+	s.Close()
+	if err != nil {
+		return err
 	}
-	return s.Delete()
+	// the copy in home, unless this is it
+	if self, _ := os.Executable(); !strings.EqualFold(filepath.Dir(self), home()) {
+		return os.RemoveAll(home())
+	}
+	return nil
+}
+
+// ensurePawnIO installs the PawnIO driver with winget when it is missing.
+func ensurePawnIO() error {
+	if _, err := os.Stat(filepath.Join(os.Getenv("ProgramFiles"), "PawnIO", "PawnIOLib.dll")); err == nil {
+		return nil
+	}
+	cmd := exec.Command("winget", "install", "--id", "namazso.PawnIO", "--exact", "--silent",
+		"--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity")
+	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("installing PawnIO: %w", err)
+	}
+	return nil
 }
 
 func read() error {
