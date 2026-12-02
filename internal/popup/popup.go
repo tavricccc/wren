@@ -22,7 +22,7 @@ import (
 )
 
 const (
-	Width, Height = 600, 680
+	Width, Height = 400, 660
 	armFor        = 2500 * time.Millisecond
 	maxRows       = 60
 )
@@ -167,14 +167,18 @@ func (p *Popup) procRow(c *ui.Context, scope string, pr *proc.Process, frac floa
 	} else if hov {
 		row.Background(pal.row)
 	}
+	// the share is a soft fill behind the row
+	f := float32(max(0, min(frac, 1)))
+	row.Draw(func(pt *ui.Painter, r ui.Rect) {
+		if f > 0.01 {
+			pt.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W * f, H: r.H}, col.Alpha(0.14), 8)
+		}
+	})
 	killed := false
 	row.Children(func() {
 		p.icon(c, pr, 16)
 		ui.Text(c, pr.Short()).SingleLine().Grow(1).Basis(0).MinWidth(0)
-		ui.Box(c).Size(40, 4).Radius(2).Background(pal.track).Children(func() {
-			ui.Box(c).Height(4).Width(float32(40 * max(0, min(frac, 1)))).Radius(2).Background(col)
-		})
-		ui.Row(c).Width(48).Justify(ui.End).Children(func() {
+		ui.Row(c).Width(42).Justify(ui.End).Children(func() {
 			if hov {
 				killed = p.killButton(c, "k"+key, "✕", func() error { return proc.Kill(pr.Key) })
 			} else {
@@ -456,37 +460,29 @@ func (p *Popup) tabs(c *ui.Context) {
 	})
 }
 
-// monitorCard: a card per resource, two to a row, scrolling.
+// monitorCard: a card per resource, one under another, scrolling.
 func (p *Popup) monitorCard(c *ui.Context) {
 	pal := p.pal
 	cell := func(key string, body func(*ui.Context)) {
-		ui.Column(c.Key(key)).Grow(1).Basis(0).MinWidth(0).Height(cardH).Gap(8).Padding(12, 12, 8, 14).
+		ui.Column(c.Key(key)).Height(cardH).Gap(8).Padding(12, 12, 8, 14).
 			Radius(18).Background(pal.card).Border(1, pal.cardBorder).Children(func() { body(c) })
 	}
 	ui.Scroll(c.Key("monitor")).Grow(1).Basis(0).MinHeight(0).Gap(8).Children(func() {
-		ui.Row(c).Gap(8).Children(func() {
-			cell("cpu", p.cpuCard)
-			cell("ram", p.ramCard)
-		})
-		ui.Row(c).Gap(8).Children(func() {
-			cell("gpu", p.gpuCard)
-			cell("net", p.netCard)
-		})
-		ui.Row(c).Gap(8).Children(func() {
-			cell("disk", p.diskCard)
-			cell("drives", func(c *ui.Context) {
-				p.label(c, "Drives")
-				ui.Scroll(c.Key("drivelist")).Grow(1).Basis(0).MinHeight(0).Gap(10).Children(func() {
-					for _, d := range p.Data.Sys.Drives {
-						p.drive(c, d)
-					}
-				})
-			})
+		cell("cpu", p.cpuCard)
+		cell("ram", p.ramCard)
+		cell("gpu", p.gpuCard)
+		cell("net", p.netCard)
+		cell("disk", p.diskCard)
+		ui.Column(c.Key("drives")).Gap(10).Padding(12, 14).Radius(18).Background(pal.card).Border(1, pal.cardBorder).Children(func() {
+			p.label(c, "Drives")
+			for _, d := range p.Data.Sys.Drives {
+				p.drive(c, d)
+			}
 		})
 	})
 }
 
-const cardH = 236
+const cardH = 200
 
 func (p *Popup) filterBar(c *ui.Context) {
 	pal := p.pal
