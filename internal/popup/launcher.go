@@ -77,6 +77,7 @@ func NewLauncher() *Launcher { return &Launcher{icons: newIconCache()} }
 func (l *Launcher) Reset() {
 	l.query, l.built, l.sel, l.armed, l.errMsg, l.dirty = "", "\x00", 0, "", "", true
 	l.files, l.filesQ = nil, ""
+	l.height = 0 // report the height again, so the first resize after opening jumps and the next springs
 }
 
 func (l *Launcher) View(c *ui.Context) {
@@ -117,9 +118,9 @@ func (l *Launcher) View(c *ui.Context) {
 
 func (l *Launcher) searchBar(c *ui.Context) {
 	pal := l.pal
-	ui.Row(c).Gap(12).AlignItems(ui.Center).Padding(16, 20, 14).Children(func() {
-		ui.Text(c, "⌕").FontSize(22).TextColor(pal.muted)
-		in := ui.TextInputBase(c.Key("q"), &l.query).Bind(&l.input).Grow(1).FontSize(20).
+	ui.Row(c).Gap(12).AlignItems(ui.Center).Padding(10, 18).Children(func() {
+		ui.Text(c, "⌕").FontSize(20).TextColor(pal.muted)
+		in := ui.TextInputBase(c.Key("q"), &l.query).Bind(&l.input).Grow(1).FontSize(18).
 			Placeholder("搜尋").PlaceholderColor(pal.faint).AutoFocus()
 		_ = in
 	})

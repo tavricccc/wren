@@ -4,7 +4,7 @@ import "github.com/egoist/mygo/ui"
 
 // Radius of the windows' own corners: they draw them, as Windows 11
 // rounds a window's at no more than 8 DIPs.
-const Radius = 22
+const Radius = 28
 
 // Pad is the room around a panel inside its window, where the shadow
 // falls: left, top, right, bottom, in DIPs.

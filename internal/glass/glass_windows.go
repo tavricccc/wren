@@ -356,7 +356,7 @@ func Attach(hwnd uintptr, radius float32, pad [4]float32, dark bool) (g *Glass, 
 		if err != nil {
 			return nil, err
 		}
-		a := 0.9 * math.Pow(1-float64(i)/shadowRings, 2) / shadowRings
+		a := 0.4 * math.Pow(1-float64(i)/shadowRings, 2) / shadowRings
 		brush, err := out(c.c, compositorCreateColorBrushWithColor, color(0, 0, 0, a))
 		if err != nil {
 			return nil, err
@@ -443,10 +443,10 @@ func (g *Glass) Sync() {
 	call(g.edgeGeom, roundedPutOffset, vec2(x+0.5, y+0.5))
 	call(g.edgeGeom, roundedPutSize, vec2(pw-1, ph-1))
 	call(g.edgeGeom, roundedPutCornerRadius, vec2(rad-0.5, rad-0.5))
-	// each ring spreads further and falls lower, to 24 and 12 DIPs
+	// each ring spreads further and falls lower, to 16 and 8 DIPs
 	for i, geom := range g.rings {
 		f := float32(i+1) / shadowRings
-		e, dy := 24*f*s, 12*f*s
+		e, dy := 16*f*s, 8*f*s
 		call(geom, roundedPutOffset, vec2(x-e, y-e+dy))
 		call(geom, roundedPutSize, vec2(pw+2*e, ph+2*e))
 		call(geom, roundedPutCornerRadius, vec2(rad+e, rad+e))
