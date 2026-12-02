@@ -66,7 +66,7 @@ type Sampler struct {
 	vramTotal         uint64
 	drives            []Drive
 	drivesAt          time.Time
-	nv                *nvml
+	gpuSensor         interface{ sample() (float64, float64) }
 }
 
 func NewSampler() *Sampler {
@@ -83,7 +83,11 @@ func NewSampler() *Sampler {
 		q.collect()
 	}
 	s.gpuName, s.vramTotal = gpuInfo()
-	s.nv = openNVML()
+	if n := openNVML(); n != nil {
+		s.gpuSensor = n
+	} else if a := openADLX(); a != nil {
+		s.gpuSensor = a
+	}
 	return s
 }
 
@@ -147,8 +151,8 @@ func (s *Sampler) Sample() Stats {
 			}
 		}
 	}
-	if s.nv != nil {
-		st.GPUTemp, st.GPUPowerW = s.nv.sample()
+	if s.gpuSensor != nil {
+		st.GPUTemp, st.GPUPowerW = s.gpuSensor.sample()
 	}
 	if now.Sub(s.drivesAt) > 10*time.Second {
 		s.drives, s.drivesAt = drives(), now
