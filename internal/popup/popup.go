@@ -29,9 +29,9 @@ const (
 
 // Popup is the popup's state. All fields are used on the main thread.
 type Popup struct {
-	Data   *monitor.Data
-	Close  func()
-	Accent string // id of one of Accents
+	Data  *monitor.Data
+	Close func()
+	Look
 
 	sel      proc.Key
 	hasSel   bool
@@ -56,8 +56,7 @@ func (p *Popup) Reset() {
 }
 
 func (p *Popup) View(c *ui.Context) {
-	t := c.Theme()
-	p.pal = paletteFor(t.Dark, c.Vibrancy(), p.Accent)
+	p.pal = p.Look.palette(c)
 	p.loads = 0
 	pal := p.pal
 	c.Root().Background(ui.Transparent)

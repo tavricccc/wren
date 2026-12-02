@@ -35,7 +35,7 @@ type Launcher struct {
 	Hide   func()
 	Post   func(func()) // runs fn on the main thread and redraws
 	Resize func(h int)  // asks the window for a content height
-	Accent string
+	Look
 
 	query   string
 	built   string // query the rows are for
@@ -80,8 +80,7 @@ func (l *Launcher) Reset() {
 }
 
 func (l *Launcher) View(c *ui.Context) {
-	t := c.Theme()
-	l.pal = paletteFor(t.Dark, c.Vibrancy(), l.Accent)
+	l.pal = l.Look.palette(c)
 	l.icons.frame()
 	pal := l.pal
 	c.Root().Background(ui.Transparent)
@@ -116,9 +115,8 @@ func (l *Launcher) searchBar(c *ui.Context) {
 	ui.Row(c).Gap(12).AlignItems(ui.Center).Padding(16, 20, 14).Children(func() {
 		ui.Text(c, "⌕").FontSize(22).TextColor(pal.muted)
 		in := ui.TextInputBase(c.Key("q"), &l.query).Bind(&l.input).Grow(1).FontSize(20).
-			Placeholder("搜尋應用程式、檔案，kill 程序或 :port").PlaceholderColor(pal.faint).AutoFocus()
+			Placeholder("搜尋").PlaceholderColor(pal.faint).AutoFocus()
 		_ = in
-		ui.Text(c, "wingo").FontSize(11).TextColor(pal.muted).Background(pal.chip).Radius(99).Padding(2, 9)
 	})
 	ui.Box(c).Height(1).Background(pal.cardBorder)
 }

@@ -36,7 +36,12 @@ func (a *app) makeLauncher() {
 	a.lau.Hide = a.lwin.Hide
 	a.lau.Post = func(fn func()) { mygo.RunOnMain(func() { a.lwin.Update(fn) }) }
 	a.lau.Resize = func(h int) {
-		mygo.RunOnMain(func() { a.lwin.SetContentSize(popup.LauncherWidth, h) })
+		mygo.RunOnMain(func() {
+			a.lwin.SetContentSize(popup.LauncherWidth, h)
+			if a.lglass != nil {
+				a.lglass.Sync()
+			}
+		})
 	}
 	a.lwin.OnClose(func(e *mygo.CloseEvent) {
 		if !a.quitting {

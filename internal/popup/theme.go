@@ -118,3 +118,30 @@ func (p *palette) cpuTemp(c float64) ui.Color    { return p.ramp(c, 65, 80, 89) 
 func (p *palette) gpuTemp(c float64) ui.Color    { return p.ramp(c, 70, 85, 95) }
 func (p *palette) procLoad(pct float64) ui.Color { return p.ramp(pct, 15, 40, 80) }
 func (p *palette) fill(pct float64) ui.Color     { return p.ramp(pct, 80, 90, 97) }
+
+// Look is what the windows share of their drawing: the accent, and
+// whether glass under the window draws the panel and its edge.
+type Look struct {
+	Accent  string
+	Glass   bool
+	OnTheme func(dark bool) // tells the glass the theme, as it changes
+	dark    int8            // last theme told: 0 none, 1 light, 2 dark
+}
+
+// palette for this frame; with glass the panel is clear.
+func (l *Look) palette(c *ui.Context) *palette {
+	dark := c.Theme().Dark
+	p := paletteFor(dark, c.Vibrancy() || l.Glass, l.Accent)
+	if l.Glass {
+		p.panel, p.edge = ui.Transparent, ui.Transparent
+	}
+	d := int8(1)
+	if dark {
+		d = 2
+	}
+	if d != l.dark && l.OnTheme != nil {
+		l.dark = d
+		l.OnTheme(dark)
+	}
+	return p
+}

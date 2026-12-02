@@ -14,6 +14,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
+	"wingo/internal/glass"
 	"wingo/internal/launcher"
 	"wingo/internal/monitor"
 	"wingo/internal/popup"
@@ -30,6 +31,8 @@ type app struct {
 	quitting bool
 	prefs    settings.Settings
 
+	glass     *glass.Glass // under the popup, or nil
+	lglass    *glass.Glass // under the launcher, or nil
 	lwin      *mygo.Window // the launcher, hidden while closed
 	lau       *popup.Launcher
 	index     *launcher.Index
@@ -142,6 +145,8 @@ func (a *app) ready() {
 	})
 	a.makePanel()
 	a.makeLauncher()
+	a.glass = glaze(a.panel, &a.pop.Look)
+	a.lglass = glaze(a.lwin, &a.lau.Look)
 	if err := mygo.GlobalShortcut.Register("Alt+Space", a.toggleLauncher); err != nil {
 		log.Print("shortcut: ", err)
 	}
