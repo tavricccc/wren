@@ -52,11 +52,11 @@ func (p *Popup) agents(c *ui.Context) {
 			}
 			box.Children(func() {
 				ui.Row(c).Gap(7).AlignItems(ui.Center).PaddingBottom(2).Children(func() {
-					col := pal.faint
-					if g.Agent != nil {
-						col = pal.accent
+					if g.Root != nil && g.Agent != nil {
+						p.icon(c, g.Root, 18)
+					} else {
+						ui.Box(c).Size(7, 7).Radius(4).Background(pal.faint)
 					}
-					ui.Box(c).Size(7, 7).Radius(4).Background(col)
 					name := "orphans"
 					if g.Agent != nil {
 						name = g.Agent.Label
@@ -101,6 +101,7 @@ func (p *Popup) agentRow(c *ui.Context, pr *proc.Process, now time.Time) {
 	}
 	killed := false
 	row.Children(func() {
+		p.icon(c, pr, 14)
 		ui.Text(c, pr.Short()).Font(mono).SingleLine().Grow(1).Basis(0).MinWidth(0)
 		for i, port := range pr.Ports {
 			if i == 2 {
