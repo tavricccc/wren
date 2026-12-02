@@ -3,6 +3,7 @@ package svc
 import (
 	_ "embed"
 	"errors"
+	"runtime"
 	"sync"
 	"time"
 
@@ -70,6 +71,9 @@ func (t *cpuTemp) read() (float64, error) {
 		}
 		return t.tjMax - float64(v[0]>>16&0x7F), nil
 	}
+	// a mutex belongs to the thread that took it: release on the same one
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
 	if ev, _ := windows.WaitForSingleObject(t.pci, 50); ev != windows.WAIT_OBJECT_0 && ev != windows.WAIT_ABANDONED {
 		return 0, errors.New("PCI mutex busy")
 	}

@@ -39,6 +39,7 @@ type Popup struct {
 	armedAt  time.Time
 	filter   string
 	view     int // index into views
+	sort     int // index into sorts
 	icons    map[string]*ui.Bitmap
 	loads    int // icons decoded this frame
 	pal      *palette
@@ -141,16 +142,6 @@ func (p *Popup) ring(c *ui.Context, v float64, col ui.Color) {
 		}
 	}).Children(func() {
 		ui.Text(c, fmt.Sprintf("%.0f%%", v)).FontSize(13).FontWeight(600)
-	})
-}
-
-func (p *Popup) head(c *ui.Context, v float64, col ui.Color, name string, chips func()) {
-	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-		p.ring(c, v, col)
-		ui.Column(c).Gap(5).Children(func() {
-			p.label(c, name)
-			ui.Row(c).Gap(5).Children(chips)
-		})
 	})
 }
 
@@ -293,124 +284,128 @@ func (p *Popup) list(c *ui.Context, key string, rows []*proc.Process, value func
 	})
 }
 
-func (p *Popup) cpuCard(c *ui.Context) {
+// stat is the small card of one resource: ring, name and chips.
+func (p *Popup) stat(c *ui.Context, key, name string, v float64, chips func()) {
+	pal := p.pal
+	ui.Column(c.Key(key)).Grow(1).Basis(0).MinWidth(0).Gap(6).Padding(12, 6).AlignItems(ui.Center).Justify(ui.Start).
+		Radius(18).Background(pal.card).Border(1, pal.cardBorder).Children(func() {
+		p.ring(c, v, pal.load(v))
+		p.label(c, name)
+		ui.Column(c).Gap(4).AlignItems(ui.Center).Children(chips)
+	})
+}
+
+func (p *Popup) temp(c *ui.Context, v float64, col ui.Color) {
+	if v > 0 {
+		p.chip(c, fmt.Sprintf("%.0f°C", v), col, col.Alpha(0.14))
+	}
+}
+
+func (p *Popup) stats(c *ui.Context) {
 	pal, st := p.pal, p.Data.Sys
-	ui.Column(c).Grow(1).Basis(0).MinHeight(0).Gap(8).Children(func() {
-		p.head(c, st.CPU, pal.load(st.CPU), "CPU", func() {
-			if st.CPUTemp > 0 {
-				t := pal.cpuTemp(st.CPUTemp)
-				p.chip(c, fmt.Sprintf("%.0f°C", st.CPUTemp), t, t.Alpha(0.14))
-			}
+	ui.Row(c).Gap(8).AlignItems(ui.Stretch).Children(func() {
+		p.stat(c, "cpu", "CPU", st.CPU, func() {
+			p.temp(c, st.CPUTemp, pal.cpuTemp(st.CPUTemp))
 			if st.CPUMHz > 0 {
 				p.chip(c, fmt.Sprintf("%.1fGHz", st.CPUMHz/1000), pal.text, pal.chip)
 			}
 		})
-		rows := p.visible(func(x *proc.Process) float64 { return x.CPU }, 0.05)
-		top := 1.0
-		if len(rows) > 0 {
-			top = rows[0].CPU
-		}
-		p.list(c, "cpu", rows, func(x *proc.Process) (float64, string) { return x.CPU, pct(x.CPU) }, top,
-			func(x *proc.Process) ui.Color { return pal.procLoad(x.CPU) })
-	})
-}
-
-func (p *Popup) ramCard(c *ui.Context) {
-	pal, st := p.pal, p.Data.Sys
-	ui.Column(c).Grow(1).Basis(0).MinHeight(0).Gap(8).Children(func() {
 		used := 0.0
 		if st.MemTotal > 0 {
 			used = 100 * float64(st.MemUsed) / float64(st.MemTotal)
 		}
-		p.head(c, used, pal.load(used), "RAM", func() {
+		p.stat(c, "ram", "RAM", used, func() {
 			p.chip(c, fmt.Sprintf("%s/%s", trim(float64(st.MemUsed)/(1<<30)), bytesShort(float64(st.MemTotal))), pal.text, pal.chip)
 		})
-		rows := p.visible(func(x *proc.Process) float64 { return float64(x.Mem) }, 8<<20)
-		top := 1.0
-		if len(rows) > 0 {
-			top = float64(rows[0].Mem)
-		}
-		p.list(c, "ram", rows, func(x *proc.Process) (float64, string) { return float64(x.Mem), bytesShort(float64(x.Mem)) }, top,
-			func(x *proc.Process) ui.Color {
-				return pal.procLoad(100 * float64(x.Mem) / float64(max(st.MemTotal, 1)))
-			})
-	})
-}
-
-func (p *Popup) gpuCard(c *ui.Context) {
-	pal, st := p.pal, p.Data.Sys
-	ui.Column(c).Grow(1).Basis(0).MinHeight(0).Gap(8).Children(func() {
-		p.head(c, st.GPU, pal.load(st.GPU), "GPU", func() {
-			if st.GPUTemp > 0 {
-				t := pal.gpuTemp(st.GPUTemp)
-				p.chip(c, fmt.Sprintf("%.0f°C", st.GPUTemp), t, t.Alpha(0.14))
-			}
-			if st.GPUPowerW > 0 {
-				p.chip(c, fmt.Sprintf("%.0fW", st.GPUPowerW), pal.text, pal.chip)
-			}
+		p.stat(c, "gpu", "GPU", st.GPU, func() {
+			p.temp(c, st.GPUTemp, pal.gpuTemp(st.GPUTemp))
 			if st.VRAMTotal > 0 {
 				p.chip(c, fmt.Sprintf("%s/%s", trim(float64(st.VRAMUsed)/(1<<30)), bytesShort(float64(st.VRAMTotal))), pal.text, pal.chip)
 			}
 		})
-		rows := p.visible(func(x *proc.Process) float64 { return x.GPU }, 0.05)
-		top := 1.0
-		if len(rows) > 0 {
-			top = rows[0].GPU
-		}
-		p.list(c, "gpu", rows, func(x *proc.Process) (float64, string) { return x.GPU, pct(x.GPU) }, top,
-			func(x *proc.Process) ui.Color { return pal.procLoad(x.GPU) })
 	})
 }
 
-// pair shows two rates side by side: ↓ 2.1 MB/s   ↑ 140 KB/s.
-func (p *Popup) pair(c *ui.Context, a, b string, av, bv float64) {
-	pal := p.pal
-	ui.Row(c).Gap(6).Children(func() {
-		for _, x := range []struct {
-			l string
-			v float64
-		}{{a, av}, {b, bv}} {
-			n, u := rate(x.v)
-			ui.Row(c).Grow(1).Basis(0).Gap(4).AlignItems(ui.Baseline).Radius(10).Background(pal.chip).Padding(5, 8).Font(mono).Children(func() {
-				ui.Text(c, x.l).TextColor(pal.muted)
-				ui.Text(c, n).FontSize(14).FontWeight(600)
-				ui.Text(c, u).FontSize(11).TextColor(pal.muted)
-			})
-		}
-	})
-}
+var sorts = []string{"CPU", "RAM", "GPU", "Disk", "Net"}
 
-func (p *Popup) netCard(c *ui.Context) {
+// procCard is every process in one list, sorted by the chosen resource.
+func (p *Popup) procCard(c *ui.Context) {
 	pal, st := p.pal, p.Data.Sys
-	ui.Column(c).Grow(1).Basis(0).MinHeight(0).Gap(8).Children(func() {
-		p.label(c, "Network")
-		p.pair(c, "↓", "↑", st.NetDown, st.NetUp)
-		rows := p.visible(func(x *proc.Process) float64 { return x.NetRate }, 0)
-		if len(rows) == 0 && p.filter == "" {
+	mem := func(x *proc.Process) float64 { return float64(x.Mem) }
+	type metric struct {
+		score func(*proc.Process) float64
+		min   float64
+		text  func(float64) string
+		tone  func(*proc.Process) ui.Color // nil keeps the accent
+	}
+	ms := []metric{
+		{func(x *proc.Process) float64 { return x.CPU }, 0.05, pct,
+			func(x *proc.Process) ui.Color { return pal.procLoad(x.CPU) }},
+		{mem, 8 << 20, bytesShort,
+			func(x *proc.Process) ui.Color { return pal.procLoad(100 * mem(x) / float64(max(st.MemTotal, 1))) }},
+		{func(x *proc.Process) float64 { return x.GPU }, 0.05, pct,
+			func(x *proc.Process) ui.Color { return pal.procLoad(x.GPU) }},
+		{func(x *proc.Process) float64 { return x.ReadRate + x.WriteRate }, 1024, bytesShort, nil},
+		{func(x *proc.Process) float64 { return x.NetRate }, 0, bytesShort, nil},
+	}
+	m := ms[p.sort]
+	ui.Column(c.Key("procs")).Height(procH).Gap(8).Padding(10, 12, 8, 12).
+		Radius(18).Background(pal.card).Border(1, pal.cardBorder).Children(func() {
+		ui.Row(c).Gap(2).AlignItems(ui.Center).Children(func() {
+			ui.Box(c).Grow(1).PaddingX(2).Children(func() { p.label(c, "Processes") })
+			for i, name := range sorts {
+				pill := ui.Text(c.Key("sort"+name), name).FontSize(11).FontWeight(500).Padding(3, 8).Radius(99).Cursor(ui.CursorPointer)
+				switch {
+				case p.sort == i:
+					pill.Background(pal.rowSel)
+				case pill.Hovered():
+					pill.Background(pal.row).TextColor(pal.muted)
+				default:
+					pill.TextColor(pal.muted)
+				}
+				if pill.Clicked() {
+					p.sort = i
+				}
+			}
+		})
+		rows := p.visible(m.score, m.min)
+		if p.sort == 4 && len(rows) == 0 && p.filter == "" {
 			ui.Text(c, "各程序流量需要 wingo 服務").FontSize(11).TextColor(pal.faint).Padding(4, 6)
 			ui.Spacer(c)
 			return
 		}
 		top := 1.0
 		if len(rows) > 0 {
-			top = rows[0].NetRate
+			top = m.score(rows[0])
 		}
-		p.list(c, "net", rows, func(x *proc.Process) (float64, string) { return x.NetRate, bytesShort(x.NetRate) }, top, nil)
+		p.list(c, "p", rows, func(x *proc.Process) (float64, string) { v := m.score(x); return v, m.text(v) }, top, m.tone)
 	})
 }
 
-func (p *Popup) diskCard(c *ui.Context) {
-	st := p.Data.Sys
-	ui.Column(c).Grow(1).Basis(0).MinHeight(0).Gap(8).Children(func() {
-		p.label(c, "Disk")
-		p.pair(c, "R", "W", st.DiskRead, st.DiskWrite)
-		io := func(x *proc.Process) float64 { return x.ReadRate + x.WriteRate }
-		rows := p.visible(io, 1024)
-		top := 1.0
-		if len(rows) > 0 {
-			top = io(rows[0])
+// rates are the network and disk cards: two rates each.
+func (p *Popup) rates(c *ui.Context) {
+	pal, st := p.pal, p.Data.Sys
+	ui.Row(c).Gap(8).AlignItems(ui.Stretch).Children(func() {
+		for _, r := range []struct {
+			name, a, b string
+			av, bv     float64
+		}{{"Network", "↓", "↑", st.NetDown, st.NetUp}, {"Disk", "R", "W", st.DiskRead, st.DiskWrite}} {
+			ui.Column(c.Key(r.name)).Grow(1).Basis(0).MinWidth(0).Gap(6).Padding(12, 14).
+				Radius(18).Background(pal.card).Border(1, pal.cardBorder).Children(func() {
+				p.label(c, r.name)
+				for _, x := range []struct {
+					l string
+					v float64
+				}{{r.a, r.av}, {r.b, r.bv}} {
+					n, u := rate(x.v)
+					ui.Row(c).Gap(5).AlignItems(ui.Baseline).Font(mono).Children(func() {
+						ui.Text(c, x.l).Width(12).TextColor(pal.muted)
+						ui.Text(c, n).FontSize(17).FontWeight(600)
+						ui.Text(c, u).FontSize(11).TextColor(pal.muted)
+					})
+				}
+			})
 		}
-		p.list(c, "disk", rows, func(x *proc.Process) (float64, string) { return io(x), bytesShort(io(x)) }, top, nil)
 	})
 }
 
@@ -471,19 +466,13 @@ func (p *Popup) tabs(c *ui.Context) {
 	})
 }
 
-// monitorCard: a card per resource, one under another, scrolling.
+// monitorCard: resource cards, the process list, rates and drives.
 func (p *Popup) monitorCard(c *ui.Context) {
 	pal := p.pal
-	cell := func(key string, body func(*ui.Context)) {
-		ui.Column(c.Key(key)).Height(cardH).Gap(8).Padding(12, 12, 8, 14).
-			Radius(18).Background(pal.card).Border(1, pal.cardBorder).Children(func() { body(c) })
-	}
 	ui.Scroll(c.Key("monitor")).Grow(1).Basis(0).MinHeight(0).Gap(8).Children(func() {
-		cell("cpu", p.cpuCard)
-		cell("ram", p.ramCard)
-		cell("gpu", p.gpuCard)
-		cell("net", p.netCard)
-		cell("disk", p.diskCard)
+		p.stats(c)
+		p.rates(c)
+		p.procCard(c)
 		ui.Column(c.Key("drives")).Gap(10).Padding(12, 14).Radius(18).Background(pal.card).Border(1, pal.cardBorder).Children(func() {
 			p.label(c, "Drives")
 			for _, d := range p.Data.Sys.Drives {
@@ -493,7 +482,7 @@ func (p *Popup) monitorCard(c *ui.Context) {
 	})
 }
 
-const cardH = 200
+const procH = 300
 
 func (p *Popup) filterBar(c *ui.Context) {
 	pal := p.pal
