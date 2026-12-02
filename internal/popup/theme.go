@@ -7,19 +7,45 @@ const (
 	mono = "DM Mono, Cascadia Mono, Consolas, monospace"
 )
 
-// palette is the popup's own colors, for dark and light desktops.
+// Accent is one main color, in a dark and a light shade.
+type Accent struct {
+	ID, Name    string
+	Dark, Light string
+}
+
+// Accents the user can switch between.
+var Accents = []Accent{
+	{"ice", "冰藍", "#8fb4ff", "#3b6fe0"},
+	{"mint", "薄荷", "#7fd1a8", "#1c8a5a"},
+	{"amber", "琥珀", "#ffb86b", "#c0630f"},
+	{"rose", "玫瑰", "#f59ab6", "#c23f6a"},
+	{"lilac", "薰衣草", "#b9a4ff", "#6a4bd4"},
+	{"mono", "純色", "#e6e8ee", "#2a2d35"},
+}
+
+func accentByID(id string) Accent {
+	for _, a := range Accents {
+		if a.ID == id {
+			return a
+		}
+	}
+	return Accents[0]
+}
+
+// palette is the popup's colors: neutrals, one accent, and red for kills.
 type palette struct {
 	panel, card, cardBorder, row, rowSel, chip ui.Color
 	text, muted, faint                         ui.Color
 	track                                      ui.Color
-	cpu, ram, gpu, net, disk                   ui.Color
-	temp, tempBg, port, portBg                 ui.Color
+	accent, accentBg                           ui.Color
 	danger, dangerBg, dangerSolid              ui.Color
-	orphanBg, orphanBorder                     ui.Color
+	code                                       ui.Color
 }
 
-func paletteFor(dark, material bool) *palette {
+func paletteFor(dark, material bool, accent string) *palette {
+	a := accentByID(accent)
 	if dark {
+		acc := ui.Hex(a.Dark)
 		p := &palette{
 			panel:      ui.RGBA(16, 18, 24, 0.55),
 			card:       ui.RGBA(255, 255, 255, 0.06),
@@ -31,18 +57,16 @@ func paletteFor(dark, material bool) *palette {
 			muted:      ui.RGBA(238, 241, 247, 0.52),
 			faint:      ui.RGBA(238, 241, 247, 0.32),
 			track:      ui.RGBA(255, 255, 255, 0.10),
-			cpu:        ui.Hex("#8fb4ff"), ram: ui.Hex("#d6a8ff"), gpu: ui.Hex("#7fd1a8"),
-			net: ui.Hex("#8fd0ff"), disk: ui.Hex("#ffb37a"),
-			temp: ui.Hex("#ffb37a"), tempBg: ui.RGBA(255, 170, 90, 0.16),
-			port: ui.Hex("#8fd0ff"), portBg: ui.RGBA(120, 200, 255, 0.14),
+			accent:     acc, accentBg: acc.Alpha(0.16),
 			danger: ui.Hex("#ff9a9a"), dangerBg: ui.RGBA(255, 90, 90, 0.16), dangerSolid: ui.Hex("#e5484d"),
-			orphanBg: ui.RGBA(255, 190, 80, 0.08), orphanBorder: ui.RGBA(255, 190, 80, 0.35),
+			code: ui.RGBA(0, 0, 0, 0.22),
 		}
 		if !material {
 			p.panel = ui.Hex("#15171e")
 		}
 		return p
 	}
+	acc := ui.Hex(a.Light)
 	p := &palette{
 		panel:      ui.RGBA(250, 250, 252, 0.62),
 		card:       ui.RGBA(255, 255, 255, 0.55),
@@ -54,17 +78,12 @@ func paletteFor(dark, material bool) *palette {
 		muted:      ui.RGBA(24, 26, 32, 0.55),
 		faint:      ui.RGBA(24, 26, 32, 0.35),
 		track:      ui.RGBA(0, 0, 0, 0.08),
-		cpu:        ui.Hex("#3b6fe0"), ram: ui.Hex("#9a55d6"), gpu: ui.Hex("#1f9a63"),
-		net: ui.Hex("#1a8fcf"), disk: ui.Hex("#d9772b"),
-		temp: ui.Hex("#c25e14"), tempBg: ui.RGBA(230, 120, 40, 0.13),
-		port: ui.Hex("#1574b3"), portBg: ui.RGBA(30, 140, 220, 0.12),
+		accent:     acc, accentBg: acc.Alpha(0.12),
 		danger: ui.Hex("#d23b3b"), dangerBg: ui.RGBA(220, 50, 50, 0.10), dangerSolid: ui.Hex("#e5484d"),
-		orphanBg: ui.RGBA(230, 160, 30, 0.10), orphanBorder: ui.RGBA(200, 140, 20, 0.45),
+		code: ui.RGBA(0, 0, 0, 0.05),
 	}
 	if !material {
 		p.panel = ui.Hex("#f4f5f8")
 	}
 	return p
 }
-
-func rgb(v uint32) ui.Color { return ui.RGB(uint8(v>>16), uint8(v>>8), uint8(v)) }

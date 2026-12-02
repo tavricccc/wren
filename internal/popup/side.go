@@ -83,13 +83,13 @@ func (p *Popup) agents(c *ui.Context) {
 			}
 			box := ui.Column(c.Key(gid)).Gap(2).Padding(8, 10).Radius(14).Background(pal.chip)
 			if g.Orphan {
-				box.Background(pal.orphanBg).Border(1, pal.orphanBorder).BorderStyle(ui.BorderDashed)
+				box.Background(ui.Transparent).Border(1, pal.faint).BorderStyle(ui.BorderDashed)
 			}
 			box.Children(func() {
 				ui.Row(c).Gap(7).AlignItems(ui.Center).PaddingBottom(2).Children(func() {
-					col := ui.Hex("#ffbe50")
+					col := pal.faint
 					if g.Agent != nil {
-						col = rgb(g.Agent.Color)
+						col = pal.accent
 					}
 					ui.Box(c).Size(7, 7).Radius(4).Background(col)
 					name := "orphans"
@@ -157,7 +157,7 @@ func (p *Popup) agentRow(c *ui.Context, pr *proc.Process, now time.Time) {
 }
 
 func (p *Popup) port(c *ui.Context, port uint16) {
-	ui.Text(c, ":"+strconv.Itoa(int(port))).Font(mono).FontSize(11).TextColor(p.pal.port).Background(p.pal.portBg).Radius(6).Padding(1, 6)
+	ui.Text(c, ":"+strconv.Itoa(int(port))).Font(mono).FontSize(11).TextColor(p.pal.accent).Background(p.pal.accentBg).Radius(6).Padding(1, 6)
 }
 
 // ports lists every process listening on TCP, by port.
@@ -226,7 +226,7 @@ func (p *Popup) details(c *ui.Context, pr *proc.Process) {
 		if cmd == "" {
 			cmd = "（需要系統管理員權限才能讀取）"
 		}
-		ui.Text(c, cmd).Font(mono).FontSize(11.5).Padding(8, 10).Radius(10).Background(ui.RGBA(0, 0, 0, 0.22)).MaxLines(6)
+		ui.Text(c, cmd).Font(mono).FontSize(11.5).Padding(8, 10).Radius(10).Background(pal.code).MaxLines(6)
 		kv := func(k string, v func()) {
 			ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, k).Width(44).TextColor(pal.muted)
@@ -258,11 +258,11 @@ func (p *Popup) details(c *ui.Context, pr *proc.Process) {
 					}
 					node := ui.Text(c.Key("ch"+strconv.Itoa(int(q.PID))), strings.TrimSuffix(strings.TrimSuffix(q.Name, ".exe"), ".EXE")).
 						FontSize(11).Padding(2, 7).Radius(7).Background(pal.chip).Cursor(ui.CursorPointer)
-					if a := proc.AgentOf(q); a != nil {
-						node.TextColor(rgb(a.Color))
+					if proc.AgentOf(q) != nil {
+						node.TextColor(pal.accent)
 					}
 					if q == pr {
-						node.Background(pal.cpu.Alpha(0.25))
+						node.Background(pal.accentBg)
 					}
 					if node.Clicked() {
 						p.sel = q.Key

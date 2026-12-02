@@ -8,6 +8,7 @@ import (
 	"image/color"
 	"image/png"
 	"log"
+	"os"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -15,36 +16,87 @@ import (
 
 	"wingo/internal/monitor"
 	"wingo/internal/popup"
+	"wingo/internal/settings"
 )
 
 type app struct {
 	tray  *mygo.Tray
-	panel *mygo.Window // the open popup, or nil
+	panel *mygo.Window // the popup, hidden while closed
 	pop   *popup.Popup
 	data  *monitor.Data
+
+	quitting bool
+	prefs    settings.Settings
 }
 
 func (a *app) togglePopup() {
-	if a.panel != nil {
-		a.panel.Close()
+	if a.panel.IsVisible() {
+		a.panel.Hide()
 		return
 	}
 	a.pop.Reset()
 	a.pop.Data = a.data
-	a.panel = mygo.NewFlyout(mygo.FlyoutOptions{
-		Tray:         a.tray,
-		Placement:    mygo.PlacementTop,
-		Gap:          8,
-		Width:        popup.Width,
-		Height:       popup.Height,
-		Focusable:    true,
-		Shadow:       true,
-		Vibrancy:     mygo.VibrancyPopover,
-		CornerRadius: 12,
-		Content:      ui.View(a.pop.View),
+	a.place()
+	a.panel.Show()
+	a.panel.Focus()
+}
+
+// place puts the popup above the tray icon, inside the work area of its
+// display; an icon in the overflow area has no bounds, so the popup goes
+// to the work area's bottom-right corner.
+func (a *app) place() {
+	const gap = 8
+	anchor := a.tray.Bounds()
+	pt := mygo.Screen.CursorScreenPoint()
+	if anchor.Width > 0 && anchor.Height > 0 {
+		pt = mygo.Point{X: anchor.X + anchor.Width/2, Y: anchor.Y + anchor.Height/2}
+	}
+	area := mygo.Screen.DisplayNearestPoint(pt).WorkArea
+	b := a.panel.Bounds()
+	x := area.X + area.Width - b.Width - gap
+	y := area.Y + area.Height - b.Height - gap
+	if anchor.Width > 0 && anchor.Height > 0 {
+		x = anchor.X + (anchor.Width-b.Width)/2
+		if anchor.Y > area.Y+area.Height/2 {
+			y = anchor.Y - b.Height - gap
+		} else {
+			y = anchor.Y + anchor.Height + gap
+		}
+	}
+	x = max(area.X+gap, min(x, area.X+area.Width-b.Width-gap))
+	y = max(area.Y+gap, min(y, area.Y+area.Height-b.Height-gap))
+	if os.Getenv("WINGO_DEBUG") != "" {
+		log.Printf("place anchor=%+v area=%+v bounds=%+v -> %d,%d", anchor, area, b, x, y)
+	}
+	a.panel.SetPosition(x, y)
+	if os.Getenv("WINGO_DEBUG") != "" {
+		d := mygo.Screen.DisplayNearestPoint(pt)
+		log.Printf("display %+v after=%+v", d, a.panel.Bounds())
+	}
+}
+
+func (a *app) makePanel() {
+	a.panel = mygo.NewWindow(mygo.WindowOptions{
+		Title:         "wingo",
+		Panel:         true,
+		Hidden:        true,
+		Frameless:     true,
+		Transparent:   true,
+		Vibrancy:      mygo.VibrancyPopover,
+		CornerRadius:  12,
+		Width:         popup.Width,
+		Height:        popup.Height,
+		DisableResize: true,
+		Content:       ui.View(a.pop.View),
 	})
-	a.pop.Close = a.panel.Close
-	a.panel.OnClosed(func() { a.panel = nil })
+	a.pop.Close = a.panel.Hide
+	a.panel.OnClose(func(e *mygo.CloseEvent) {
+		if !a.quitting {
+			e.PreventDefault()
+			a.panel.Hide()
+		}
+	})
+	a.panel.OnBlur(a.panel.Hide)
 }
 
 func (a *app) ready() {
@@ -53,16 +105,28 @@ func (a *app) ready() {
 	if err != nil {
 		log.Fatal("tray: ", err)
 	}
+	var accents []*mygo.MenuItem
+	for _, ac := range popup.Accents {
+		accents = append(accents, &mygo.MenuItem{Label: ac.Name, Type: mygo.MenuItemRadio, Checked: ac.ID == a.pop.Accent,
+			Click: func(*mygo.MenuItem, *mygo.Window) {
+				a.pop.Accent = ac.ID
+				a.prefs.Accent = ac.ID
+				if err := a.prefs.Save(); err != nil {
+					log.Print("settings: ", err)
+				}
+				a.panel.Invalidate()
+			}})
+	}
 	menu := mygo.NewMenu([]*mygo.MenuItem{
 		{Label: "開啟監控", Click: func(*mygo.MenuItem, *mygo.Window) { a.togglePopup() }},
+		{Label: "主色", Submenu: accents},
 		mygo.Separator(),
 		{Label: "結束 wingo", Role: mygo.RoleQuit},
 	})
+	a.makePanel()
 	a.tray.OnClick(a.togglePopup)
 	a.tray.OnRightClick(func() {
-		if a.panel != nil {
-			a.panel.Close()
-		}
+		a.panel.Hide()
 		a.tray.SetMenu(menu)
 		defer a.tray.SetMenu(nil)
 		a.tray.PopUpMenu()
@@ -75,7 +139,7 @@ func (a *app) ready() {
 	go monitor.Run(time.Second, stop, func(d *monitor.Data) {
 		mygo.RunOnMain(func() {
 			a.data = d
-			if a.panel != nil {
+			if a.panel.IsVisible() {
 				a.panel.Update(func() { a.pop.Data = d })
 			}
 		})
@@ -109,10 +173,16 @@ func main() {
 	if !mygo.App.RequestSingleInstanceLock() {
 		return
 	}
-	a := &app{pop: popup.New()}
+	a := &app{pop: popup.New(), prefs: settings.Load()}
+	a.pop.Accent = a.prefs.Accent
+	if v := os.Getenv("WINGO_ACCENT"); v != "" {
+		a.pop.Accent = v
+	}
 	mygo.App.SetName("wingo")
 	mygo.App.SetActivationPolicy(mygo.ActivationPolicyAccessory)
 	mygo.App.OnWindowAllClosed(func() {})
+	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) { a.quitting = true })
+	mygo.App.OnQuitCanceled(func() { a.quitting = false })
 	mygo.App.OnSecondInstance(func([]string, string) { a.togglePopup() })
 	mygo.App.WhenReady(a.ready)
 	if err := mygo.App.Run(); err != nil {

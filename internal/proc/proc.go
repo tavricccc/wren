@@ -44,6 +44,9 @@ type Process struct {
 // line for interpreters ("node · next dev").
 func (p *Process) Short() string {
 	n := strings.TrimSuffix(strings.TrimSuffix(p.Name, ".exe"), ".EXE")
+	if i := strings.Index(n, " ("); i > 0 { // "T3 Code (Beta)" → "T3 Code"
+		n = n[:i]
+	}
 	if h := scriptHint(p.Name, p.Cmd); h != "" {
 		return n + " · " + h
 	}
@@ -182,7 +185,7 @@ func shellPayload(script string) string {
 			continue
 		}
 		switch strings.TrimLeft(w[0], "\\") {
-		case "source", ".", "export", "builtin", "shopt", "unalias", "unset", "true", "set", "cd", "2>/dev/null", ">/dev/null":
+		case "source", ".", "export", "builtin", "shopt", "unalias", "unset", "true", "set", "cd", "pwd", "2>/dev/null", ">/dev/null":
 			continue
 		}
 		return seg

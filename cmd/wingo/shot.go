@@ -21,11 +21,6 @@ func (a *app) maybeShot() {
 		mygo.RunOnMain(a.togglePopup)
 		time.Sleep(time.Duration(envInt("WINGO_SHOT_WAIT", 1500)) * time.Millisecond)
 		mygo.RunOnMain(func() {
-			if a.panel == nil {
-				log.Print("shot: no panel")
-				mygo.App.Quit()
-				return
-			}
 			png, err := a.panel.CapturePage()
 			if err != nil {
 				log.Print("shot: ", err)

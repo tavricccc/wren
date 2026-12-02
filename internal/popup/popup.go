@@ -28,8 +28,9 @@ const (
 
 // Popup is the popup's state. All fields are used on the main thread.
 type Popup struct {
-	Data  *monitor.Data
-	Close func()
+	Data   *monitor.Data
+	Close  func()
+	Accent string // id of one of Accents
 
 	sel      proc.Key
 	hasSel   bool
@@ -54,7 +55,7 @@ func (p *Popup) Reset() {
 
 func (p *Popup) View(c *ui.Context) {
 	t := c.Theme()
-	p.pal = paletteFor(t.Dark, c.Vibrancy())
+	p.pal = paletteFor(t.Dark, c.Vibrancy(), p.Accent)
 	p.loads = 0
 	pal := p.pal
 	c.Root().Background(ui.Transparent)
@@ -167,7 +168,7 @@ func (p *Popup) procRow(c *ui.Context, scope string, pr *proc.Process, frac floa
 		p.icon(c, pr, 16)
 		ui.Text(c, pr.Short()).SingleLine().Grow(1).Basis(0).MinWidth(0)
 		ui.Box(c).Size(40, 4).Radius(2).Background(pal.track).Children(func() {
-			ui.Box(c).Height(4).Width(float32(40*max(0, min(frac, 1)))).Radius(2).Background(col)
+			ui.Box(c).Height(4).Width(float32(40 * max(0, min(frac, 1)))).Radius(2).Background(col)
 		})
 		ui.Row(c).Width(48).Justify(ui.End).Children(func() {
 			if hov {
@@ -231,8 +232,8 @@ func (p *Popup) icon(c *ui.Context, pr *proc.Process, size float32) {
 	}
 	hues := []string{"#4c8bf5", "#5fb96a", "#2b7cd3", "#d97757", "#9a7bff", "#e0a33a", "#7f8ea3", "#e05a7a", "#3fb6b0"}
 	ini := strings.ToUpper(string([]rune(pr.Name + "?")[0]))
-	ui.Box(c).Size(size, size).Radius(size/4).Background(ui.Hex(hues[(h%len(hues)+len(hues))%len(hues)])).Center().Children(func() {
-		ui.Text(c, ini).FontSize(size*0.6).FontWeight(700).TextColor(ui.RGB(255, 255, 255))
+	ui.Box(c).Size(size, size).Radius(size / 4).Background(ui.Hex(hues[(h%len(hues)+len(hues))%len(hues)])).Center().Children(func() {
+		ui.Text(c, ini).FontSize(size * 0.6).FontWeight(700).TextColor(ui.RGB(255, 255, 255))
 	})
 }
 
@@ -291,9 +292,9 @@ func (p *Popup) list(c *ui.Context, key string, rows []*proc.Process, value func
 func (p *Popup) cpuCard(c *ui.Context) {
 	pal, st := p.pal, p.Data.Sys
 	p.card(c, 1).Children(func() {
-		p.head(c, st.CPU, pal.cpu, "CPU", func() {
+		p.head(c, st.CPU, pal.accent, "CPU", func() {
 			if st.CPUTemp > 0 {
-				p.chip(c, fmt.Sprintf("%.0f°", st.CPUTemp), pal.temp, pal.tempBg)
+				p.chip(c, fmt.Sprintf("%.0f°", st.CPUTemp), pal.accent, pal.accentBg)
 			}
 			if st.CPUMHz > 0 {
 				p.chip(c, fmt.Sprintf("%.1fGHz", st.CPUMHz/1000), pal.text, pal.chip)
@@ -304,7 +305,7 @@ func (p *Popup) cpuCard(c *ui.Context) {
 		if len(rows) > 0 {
 			top = rows[0].CPU
 		}
-		p.list(c, "cpu", rows, func(x *proc.Process) (float64, string) { return x.CPU, pct(x.CPU) }, top, pal.cpu)
+		p.list(c, "cpu", rows, func(x *proc.Process) (float64, string) { return x.CPU, pct(x.CPU) }, top, pal.accent)
 	})
 }
 
@@ -315,7 +316,7 @@ func (p *Popup) ramCard(c *ui.Context) {
 		if st.MemTotal > 0 {
 			used = 100 * float64(st.MemUsed) / float64(st.MemTotal)
 		}
-		p.head(c, used, pal.ram, "RAM", func() {
+		p.head(c, used, pal.accent, "RAM", func() {
 			p.chip(c, fmt.Sprintf("%s/%s", trim(float64(st.MemUsed)/(1<<30)), bytesShort(float64(st.MemTotal))), pal.text, pal.chip)
 		})
 		rows := p.visible(func(x *proc.Process) float64 { return float64(x.Mem) }, 8<<20)
@@ -323,16 +324,16 @@ func (p *Popup) ramCard(c *ui.Context) {
 		if len(rows) > 0 {
 			top = float64(rows[0].Mem)
 		}
-		p.list(c, "ram", rows, func(x *proc.Process) (float64, string) { return float64(x.Mem), bytesShort(float64(x.Mem)) }, top, pal.ram)
+		p.list(c, "ram", rows, func(x *proc.Process) (float64, string) { return float64(x.Mem), bytesShort(float64(x.Mem)) }, top, pal.accent)
 	})
 }
 
 func (p *Popup) gpuCard(c *ui.Context) {
 	pal, st := p.pal, p.Data.Sys
 	p.card(c, 1).Children(func() {
-		p.head(c, st.GPU, pal.gpu, "GPU", func() {
+		p.head(c, st.GPU, pal.accent, "GPU", func() {
 			if st.GPUTemp > 0 {
-				p.chip(c, fmt.Sprintf("%.0f°", st.GPUTemp), pal.temp, pal.tempBg)
+				p.chip(c, fmt.Sprintf("%.0f°", st.GPUTemp), pal.accent, pal.accentBg)
 			}
 			if st.VRAMTotal > 0 {
 				p.chip(c, fmt.Sprintf("%s/%s", trim(float64(st.VRAMUsed)/(1<<30)), bytesShort(float64(st.VRAMTotal))), pal.text, pal.chip)
@@ -343,7 +344,7 @@ func (p *Popup) gpuCard(c *ui.Context) {
 		if len(rows) > 0 {
 			top = rows[0].GPU
 		}
-		p.list(c, "gpu", rows, func(x *proc.Process) (float64, string) { return x.GPU, pct(x.GPU) }, top, pal.gpu)
+		p.list(c, "gpu", rows, func(x *proc.Process) (float64, string) { return x.GPU, pct(x.GPU) }, top, pal.accent)
 	})
 }
 
@@ -381,7 +382,7 @@ func (p *Popup) ioCard(c *ui.Context) {
 			if len(rows) > 0 {
 				top = rows[0].NetRate
 			}
-			p.list(c, "net", rows, func(x *proc.Process) (float64, string) { return x.NetRate, bytesShort(x.NetRate) }, top, pal.net)
+			p.list(c, "net", rows, func(x *proc.Process) (float64, string) { return x.NetRate, bytesShort(x.NetRate) }, top, pal.accent)
 		})
 		ui.Box(c).Width(1).Background(pal.cardBorder)
 		ui.Column(c).Grow(1).Basis(0).MinWidth(0).Gap(8).Children(func() {
@@ -393,7 +394,7 @@ func (p *Popup) ioCard(c *ui.Context) {
 			if len(rows) > 0 {
 				top = io(rows[0])
 			}
-			p.list(c, "disk", rows, func(x *proc.Process) (float64, string) { return io(x), bytesShort(io(x)) }, top, pal.disk)
+			p.list(c, "disk", rows, func(x *proc.Process) (float64, string) { return io(x), bytesShort(io(x)) }, top, pal.accent)
 		})
 	})
 }
@@ -416,7 +417,7 @@ func (p *Popup) drivesCard(c *ui.Context) {
 					})
 					frac := float32(d.Used) / float32(max(d.Total, 1))
 					ui.Box(c).Height(6).Radius(3).Background(pal.track).Children(func() {
-						ui.Box(c).Height(6).WidthPercent(100 * frac).Radius(3).Background(pal.disk)
+						ui.Box(c).Height(6).WidthPercent(100 * frac).Radius(3).Background(pal.accent)
 					})
 				})
 			}
