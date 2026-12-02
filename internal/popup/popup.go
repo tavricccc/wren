@@ -167,18 +167,14 @@ func (p *Popup) procRow(c *ui.Context, scope string, pr *proc.Process, frac floa
 	} else if hov {
 		row.Background(pal.row)
 	}
-	// the share is a soft fill behind the row
-	f := float32(max(0, min(frac, 1)))
-	row.Draw(func(pt *ui.Painter, r ui.Rect) {
-		if f > 0.01 {
-			pt.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W * f, H: r.H}, col.Alpha(0.14), 8)
-		}
-	})
 	killed := false
 	row.Children(func() {
 		p.icon(c, pr, 16)
 		ui.Text(c, pr.Short()).SingleLine().Grow(1).Basis(0).MinWidth(0)
-		ui.Row(c).Width(42).Justify(ui.End).Children(func() {
+		ui.Box(c).Size(40, 4).Radius(2).Background(pal.track).Children(func() {
+			ui.Box(c).Height(4).Width(float32(40 * max(0, min(frac, 1)))).Radius(2).Background(col)
+		})
+		ui.Row(c).Width(48).Justify(ui.End).Children(func() {
 			if hov {
 				killed = p.killButton(c, "k"+key, "✕", func() error { return proc.Kill(pr.Key) })
 			} else {
