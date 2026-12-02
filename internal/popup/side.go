@@ -13,35 +13,9 @@ import (
 	"wingo/internal/proc"
 )
 
-// sideCard shows the agents' processes, or every listening port.
-func (p *Popup) sideCard(c *ui.Context) {
-	p.card(c, 1).Children(func() {
-		pal := p.pal
-		ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
-			for i, name := range []string{"Agents", "Ports"} {
-				tab := ui.Text(c.Key("tab"+name), name).Padding(3, 10).Radius(99).Cursor(ui.CursorPointer)
-				if p.tab == i {
-					tab.Background(pal.rowSel)
-				} else {
-					tab.TextColor(pal.muted)
-				}
-				if tab.Clicked() {
-					p.tab = i
-				}
-			}
-			ui.Spacer(c)
-			n := 0
-			for _, g := range p.Data.Procs.Groups {
-				n += len(g.Procs)
-			}
-			ui.Text(c, fmt.Sprintf("%d procs", n)).Font(mono).FontSize(11).TextColor(pal.muted)
-		})
-		if p.tab == 0 {
-			p.agents(c)
-		} else {
-			p.ports(c)
-		}
-	})
+// agentsCard lists the processes agents started, by agent.
+func (p *Popup) agentsCard(c *ui.Context) {
+	p.card(c, 1).Children(func() { p.agents(c) })
 }
 
 func (p *Popup) selected() *proc.Process {
@@ -138,7 +112,7 @@ func (p *Popup) agentRow(c *ui.Context, pr *proc.Process, now time.Time) {
 			if hov {
 				killed = p.killButton(c, "k"+key, "✕", func() error { return proc.Kill(pr.Key) })
 			} else {
-				ui.Text(c, dur(now.Sub(pr.Started))).Font(mono).FontSize(11).TextColor(pal.muted)
+				ui.Text(c, p.uptime(pr)).Font(mono).FontSize(11).TextColor(pal.muted)
 			}
 		})
 	})
@@ -168,21 +142,43 @@ func (p *Popup) ports(c *ui.Context) {
 		}
 	}
 	slices.SortFunc(list, func(a, b entry) int { return int(a.port) - int(b.port) })
-	ui.Scroll(c.Key("ports")).Grow(1).Basis(0).MinHeight(0).Children(func() {
+	mine := func(e entry) bool {
+		return e.pr.User != "" && strings.EqualFold(proc.ShortUser(e.pr.User), proc.ShortUser(p.Data.User))
+	}
+	row := func(e entry, dim bool) {
+		key := fmt.Sprintf("p%d-%d", e.port, e.pr.PID)
+		r := ui.Row(c.Key(key)).Height(26).Gap(8).PaddingX(6).Radius(8).AlignItems(ui.Center).Cursor(ui.CursorPointer)
+		if r.Hovered() {
+			r.Background(pal.row)
+		}
+		if dim {
+			r.Opacity(0.6)
+		}
+		r.Children(func() {
+			ui.Box(c).Width(62).Children(func() { p.port(c, e.port) })
+			p.icon(c, e.pr, 16)
+			ui.Text(c, e.pr.Short()).SingleLine().Grow(1).Basis(0).MinWidth(0)
+			ui.Text(c, p.uptime(e.pr)).Font(mono).FontSize(11).TextColor(pal.muted)
+		})
+		if r.Clicked() {
+			p.sel, p.hasSel = e.pr.Key, true
+		}
+	}
+	ui.Scroll(c.Key("ports")).Grow(1).Basis(0).MinHeight(0).Gap(2).Children(func() {
+		others := 0
 		for _, e := range list {
-			key := fmt.Sprintf("p%d-%d", e.port, e.pr.PID)
-			row := ui.Row(c.Key(key)).Height(24).Gap(8).PaddingX(6).Radius(8).AlignItems(ui.Center).Cursor(ui.CursorPointer)
-			if row.Hovered() {
-				row.Background(pal.row)
+			if mine(e) {
+				row(e, false)
+			} else {
+				others++
 			}
-			row.Children(func() {
-				ui.Box(c).Width(58).Children(func() { p.port(c, e.port) })
-				p.icon(c, e.pr, 16)
-				ui.Text(c, e.pr.Short()).SingleLine().Grow(1).Basis(0).MinWidth(0)
-				ui.Text(c, strconv.Itoa(int(e.pr.PID))).Font(mono).FontSize(11).TextColor(pal.muted)
-			})
-			if row.Clicked() {
-				p.sel, p.hasSel = e.pr.Key, true
+		}
+		if others > 0 {
+			ui.Text(c, fmt.Sprintf("系統與其他使用者 %d", others)).FontSize(11).TextColor(pal.muted).Padding(10, 6, 4, 6)
+			for _, e := range list {
+				if !mine(e) {
+					row(e, true)
+				}
 			}
 		}
 		if len(list) == 0 {
@@ -333,4 +329,12 @@ func (p *Popup) details(c *ui.Context, pr *proc.Process) {
 		big("kill", "結束", func() error { return proc.Kill(pr.Key) })
 		big("tree", "結束整棵樹", func() error { return proc.KillTree(pr) })
 	})
+}
+
+// uptime is how long a process has run, or — when it cannot be read.
+func (p *Popup) uptime(pr *proc.Process) string {
+	if pr.Started.IsZero() {
+		return "—"
+	}
+	return dur(p.Data.Procs.At.Sub(pr.Started))
 }

@@ -22,7 +22,7 @@ import (
 )
 
 const (
-	Width, Height = 420, 620
+	Width, Height = 600, 680
 	armFor        = 2500 * time.Millisecond
 	maxRows       = 60
 )
@@ -39,7 +39,6 @@ type Popup struct {
 	armedAt  time.Time
 	filter   string
 	view     int // index into views
-	tab      int // in the agents view: 0 agents, 1 ports
 	icons    map[string]*ui.Bitmap
 	loads    int // icons decoded this frame
 	pal      *palette
@@ -90,19 +89,13 @@ func (p *Popup) View(c *ui.Context) {
 			}
 			p.hasSel = false
 		}
-		switch views[p.view] {
-		case "Agents":
-			p.sideCard(c)
-		case "CPU":
-			p.cpuCard(c)
-		case "RAM":
-			p.ramCard(c)
-		case "GPU":
-			p.gpuCard(c)
-		case "網路":
-			p.netCard(c)
-		case "磁碟":
-			p.diskCard(c)
+		switch p.view {
+		case 0:
+			p.monitorCard(c)
+		case 1:
+			p.agentsCard(c)
+		case 2:
+			p.card(c, 1).Children(func() { p.ports(c) })
 		}
 		p.filterBar(c)
 	})
@@ -237,14 +230,9 @@ func (p *Popup) icon(c *ui.Context, pr *proc.Process, size float32) {
 		ui.Image(c, bmp).Size(size, size)
 		return
 	}
-	h := 0
-	for _, r := range strings.ToLower(pr.Name) {
-		h = h*31 + int(r)
-	}
-	hues := []string{"#4c8bf5", "#5fb96a", "#2b7cd3", "#d97757", "#9a7bff", "#e0a33a", "#7f8ea3", "#e05a7a", "#3fb6b0"}
 	ini := strings.ToUpper(string([]rune(pr.Name + "?")[0]))
-	ui.Box(c).Size(size, size).Radius(size / 4).Background(ui.Hex(hues[(h%len(hues)+len(hues))%len(hues)])).Center().Children(func() {
-		ui.Text(c, ini).FontSize(size * 0.6).FontWeight(700).TextColor(ui.RGB(255, 255, 255))
+	ui.Box(c).Size(size, size).Radius(size / 4).Background(p.pal.chip).Center().Children(func() {
+		ui.Text(c, ini).FontSize(size * 0.6).FontWeight(700).TextColor(p.pal.muted)
 	})
 }
 
@@ -302,7 +290,7 @@ func (p *Popup) list(c *ui.Context, key string, rows []*proc.Process, value func
 
 func (p *Popup) cpuCard(c *ui.Context) {
 	pal, st := p.pal, p.Data.Sys
-	p.card(c, 1).Children(func() {
+	ui.Column(c).Grow(1).Basis(0).MinHeight(0).Gap(8).Children(func() {
 		p.head(c, st.CPU, pal.accent, "CPU", func() {
 			if st.CPUTemp > 0 {
 				p.chip(c, fmt.Sprintf("%.0f°", st.CPUTemp), pal.accent, pal.accentBg)
@@ -322,7 +310,7 @@ func (p *Popup) cpuCard(c *ui.Context) {
 
 func (p *Popup) ramCard(c *ui.Context) {
 	pal, st := p.pal, p.Data.Sys
-	p.card(c, 1).Children(func() {
+	ui.Column(c).Grow(1).Basis(0).MinHeight(0).Gap(8).Children(func() {
 		used := 0.0
 		if st.MemTotal > 0 {
 			used = 100 * float64(st.MemUsed) / float64(st.MemTotal)
@@ -341,7 +329,7 @@ func (p *Popup) ramCard(c *ui.Context) {
 
 func (p *Popup) gpuCard(c *ui.Context) {
 	pal, st := p.pal, p.Data.Sys
-	p.card(c, 1).Children(func() {
+	ui.Column(c).Grow(1).Basis(0).MinHeight(0).Gap(8).Children(func() {
 		p.head(c, st.GPU, pal.accent, "GPU", func() {
 			if st.GPUTemp > 0 {
 				p.chip(c, fmt.Sprintf("%.0f°", st.GPUTemp), pal.accent, pal.accentBg)
@@ -379,7 +367,7 @@ func (p *Popup) pair(c *ui.Context, a, b string, av, bv float64) {
 
 func (p *Popup) netCard(c *ui.Context) {
 	pal, st := p.pal, p.Data.Sys
-	p.card(c, 1).Children(func() {
+	ui.Column(c).Grow(1).Basis(0).MinHeight(0).Gap(8).Children(func() {
 		p.label(c, "Network")
 		p.pair(c, "↓", "↑", st.NetDown, st.NetUp)
 		rows := p.visible(func(x *proc.Process) float64 { return x.NetRate }, 0)
@@ -398,7 +386,7 @@ func (p *Popup) netCard(c *ui.Context) {
 
 func (p *Popup) diskCard(c *ui.Context) {
 	pal, st := p.pal, p.Data.Sys
-	p.card(c, 1).Children(func() {
+	ui.Column(c).Grow(1).Basis(0).MinHeight(0).Gap(8).Children(func() {
 		p.label(c, "Disk")
 		p.pair(c, "R", "W", st.DiskRead, st.DiskWrite)
 		io := func(x *proc.Process) float64 { return x.ReadRate + x.WriteRate }
@@ -408,11 +396,6 @@ func (p *Popup) diskCard(c *ui.Context) {
 			top = io(rows[0])
 		}
 		p.list(c, "disk", rows, func(x *proc.Process) (float64, string) { return io(x), bytesShort(io(x)) }, top, pal.accent)
-		ui.Column(c).Gap(10).PaddingTop(4).Children(func() {
-			for _, d := range st.Drives {
-				p.drive(c, d)
-			}
-		})
 	})
 }
 
@@ -435,52 +418,75 @@ func (p *Popup) drive(c *ui.Context, d sys.Drive) {
 	})
 }
 
-var views = []string{"Agents", "CPU", "RAM", "GPU", "網路", "磁碟"}
+var views = []string{"Monitor", "Agents", "Ports"}
 
-// tabs is a row of tiles, each a tab and a glance at its figure.
+// tabs are the three pills at the top.
 func (p *Popup) tabs(c *ui.Context) {
-	pal, st := p.pal, p.Data.Sys
-	n := 0
+	pal := p.pal
+	n, ports := 0, 0
 	for _, g := range p.Data.Procs.Groups {
 		n += len(g.Procs)
 	}
-	mem := 0.0
-	if st.MemTotal > 0 {
-		mem = 100 * float64(st.MemUsed) / float64(st.MemTotal)
+	for _, pr := range p.Data.Procs.List {
+		ports += len(pr.Ports)
 	}
-	figures := []struct {
-		val  string
-		frac float64
-	}{
-		{strconv.Itoa(n), -1},
-		{fmt.Sprintf("%.0f%%", st.CPU), st.CPU / 100},
-		{fmt.Sprintf("%.0f%%", mem), mem / 100},
-		{fmt.Sprintf("%.0f%%", st.GPU), st.GPU / 100},
-		{bytesShort(st.NetDown), -1},
-		{bytesShort(st.DiskRead + st.DiskWrite), -1},
-	}
-	ui.Row(c).Gap(4).Children(func() {
+	counts := []string{"", strconv.Itoa(n), strconv.Itoa(ports)}
+	ui.Row(c).Gap(4).Padding(4).Radius(99).Background(pal.card).Border(1, pal.cardBorder).Children(func() {
 		for i, name := range views {
-			tile := ui.Column(c.Key("view"+name)).Grow(1).Basis(0).MinWidth(0).Gap(3).Padding(7, 8).Radius(12).Cursor(ui.CursorPointer)
-			if p.view == i && !p.hasSel {
-				tile.Background(pal.card).Border(1, pal.cardBorder)
-			} else if tile.Hovered() {
-				tile.Background(pal.row)
+			pill := ui.Row(c.Key("view"+name)).Grow(1).Basis(0).Gap(6).Justify(ui.Center).AlignItems(ui.Center).Padding(6, 10).Radius(99).Cursor(ui.CursorPointer)
+			active := p.view == i && !p.hasSel
+			if active {
+				pill.Background(pal.rowSel)
+			} else if pill.Hovered() {
+				pill.Background(pal.row)
 			}
-			f := figures[i]
-			tile.Children(func() {
-				ui.Text(c, name).FontSize(10.5).FontWeight(600).TextColor(pal.muted).SingleLine()
-				ui.Text(c, f.val).Font(mono).FontSize(13).FontWeight(600).SingleLine()
-				ui.Box(c).Height(3).Radius(2).Background(pal.track).Opacity(map[bool]float32{true: 1, false: 0}[f.frac >= 0]).Children(func() {
-					ui.Box(c).Height(3).WidthPercent(float32(100 * max(0, min(f.frac, 1)))).Radius(2).Background(pal.accent)
-				})
+			pill.Children(func() {
+				t := ui.Text(c, name).FontSize(13).FontWeight(500)
+				if !active {
+					t.TextColor(pal.muted)
+				}
+				if counts[i] != "" {
+					ui.Text(c, counts[i]).Font(mono).FontSize(11).TextColor(pal.muted)
+				}
 			})
-			if tile.Clicked() {
+			if pill.Clicked() {
 				p.view, p.hasSel = i, false
 			}
 		}
 	})
 }
+
+// monitorCard: a card per resource, two to a row, scrolling.
+func (p *Popup) monitorCard(c *ui.Context) {
+	pal := p.pal
+	cell := func(key string, body func(*ui.Context)) {
+		ui.Column(c.Key(key)).Grow(1).Basis(0).MinWidth(0).Height(cardH).Gap(8).Padding(12, 12, 8, 14).
+			Radius(18).Background(pal.card).Border(1, pal.cardBorder).Children(func() { body(c) })
+	}
+	ui.Scroll(c.Key("monitor")).Grow(1).Basis(0).MinHeight(0).Gap(8).Children(func() {
+		ui.Row(c).Gap(8).Children(func() {
+			cell("cpu", p.cpuCard)
+			cell("ram", p.ramCard)
+		})
+		ui.Row(c).Gap(8).Children(func() {
+			cell("gpu", p.gpuCard)
+			cell("net", p.netCard)
+		})
+		ui.Row(c).Gap(8).Children(func() {
+			cell("disk", p.diskCard)
+			cell("drives", func(c *ui.Context) {
+				p.label(c, "Drives")
+				ui.Scroll(c.Key("drivelist")).Grow(1).Basis(0).MinHeight(0).Gap(10).Children(func() {
+					for _, d := range p.Data.Sys.Drives {
+						p.drive(c, d)
+					}
+				})
+			})
+		})
+	})
+}
+
+const cardH = 236
 
 func (p *Popup) filterBar(c *ui.Context) {
 	pal := p.pal
@@ -504,3 +510,6 @@ func openFolder(dir string) {
 	}
 	_ = exec.Command("explorer.exe", filepath.Clean(dir)).Start()
 }
+
+// SetView picks the tab: 0 monitor, 1 agents, 2 ports.
+func (p *Popup) SetView(view int) { p.view = view }
