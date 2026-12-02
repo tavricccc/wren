@@ -269,7 +269,7 @@ func (p *Popup) match(pr *proc.Process) bool {
 // list is a scrolling column of process rows.
 // tone colors each row by its own reading; nil keeps the accent.
 func (p *Popup) list(c *ui.Context, key string, rows []*proc.Process, value func(*proc.Process) (float64, string), max float64, tone func(*proc.Process) ui.Color) {
-	ui.Scroll(c.Key(key)).Grow(1).Basis(0).MinHeight(0).Children(func() {
+	ui.Scroll(c.Key(key)).Grow(1).Basis(0).MinHeight(0).Scrollbars(false).Children(func() {
 		for _, pr := range rows {
 			v, s := value(pr)
 			col := p.pal.accent
@@ -469,7 +469,7 @@ func (p *Popup) tabs(c *ui.Context) {
 // monitorCard: resource cards, the process list, rates and drives.
 func (p *Popup) monitorCard(c *ui.Context) {
 	pal := p.pal
-	ui.Scroll(c.Key("monitor")).Grow(1).Basis(0).MinHeight(0).Gap(8).Children(func() {
+	ui.Scroll(c.Key("monitor")).Grow(1).Basis(0).MinHeight(0).MarginX(-8).PaddingX(8).ScrollbarInsets(0, 2).Gap(8).Children(func() {
 		p.stats(c)
 		p.rates(c)
 		p.procCard(c)

@@ -29,7 +29,7 @@ func (p *Popup) selected() *proc.Process {
 func (p *Popup) agents(c *ui.Context) {
 	pal := p.pal
 	now := p.Data.Procs.At
-	ui.Scroll(c.Key("agents")).Grow(1).Basis(0).MinHeight(0).Gap(8).Children(func() {
+	ui.Scroll(c.Key("agents")).Grow(1).Basis(0).MinHeight(0).MarginX(-8).PaddingX(8).ScrollbarInsets(0, 2).Gap(8).Children(func() {
 		shown := 0
 		for _, g := range p.Data.Procs.Groups {
 			var rows []*proc.Process
@@ -165,7 +165,7 @@ func (p *Popup) ports(c *ui.Context) {
 			p.sel, p.hasSel = e.pr.Key, true
 		}
 	}
-	ui.Scroll(c.Key("ports")).Grow(1).Basis(0).MinHeight(0).Gap(2).Children(func() {
+	ui.Scroll(c.Key("ports")).Grow(1).Basis(0).MinHeight(0).Scrollbars(false).Gap(2).Children(func() {
 		others := 0
 		for _, e := range list {
 			if mine(e) {
@@ -206,7 +206,7 @@ func (p *Popup) details(c *ui.Context, pr *proc.Process) {
 			p.hasSel = false
 		}
 	})
-	ui.Scroll(c.Key("detail")).Grow(1).Basis(0).MinHeight(0).Gap(10).Children(func() {
+	ui.Scroll(c.Key("detail")).Grow(1).Basis(0).MinHeight(0).Scrollbars(false).Gap(10).Children(func() {
 		cmd := pr.Cmd
 		if cmd == "" {
 			cmd = pr.Path
