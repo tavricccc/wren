@@ -1,0 +1,170 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+.fit{width:100%;overflow:hidden}
+body{-webkit-font-smoothing:antialiased}
+.scene{width:1080px;transform-origin:0 0;position:relative;border-radius:18px;overflow:hidden;padding:64px 24px 24px;box-sizing:border-box;
+  background:radial-gradient(circle at 12% 18%,#ff6a3d 0 16%,transparent 17%),
+             radial-gradient(circle at 88% 95%,#ffc23a 0 20%,transparent 21%),
+             linear-gradient(120deg,#1f3dff 0 55%,#0f8f63 55% 100%);
+  font-family:"Instrument Sans",system-ui,sans-serif;color:#eef1f7}
+.panel{display:grid;gap:8px;grid-template-columns:1fr 1fr 1fr 1.35fr;grid-template-rows:236px 236px auto;
+  padding:8px;border-radius:26px;background:rgba(16,18,24,.78);backdrop-filter:blur(40px);
+  border:1px solid rgba(255,255,255,.12);box-shadow:0 30px 80px rgba(0,0,0,.45)}
+.card{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.07);border-radius:18px;padding:12px 12px 8px 14px;min-width:0;min-height:0;display:flex;flex-direction:column;gap:8px}
+.k{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:rgba(238,241,247,.5);font-weight:600}
+.mono{font-family:"DM Mono",monospace}
+.dim{color:rgba(238,241,247,.5);white-space:nowrap}
+.row{display:flex;align-items:center;gap:10px}
+.ring{position:relative;width:52px;height:52px;flex:none}
+.ring svg{transform:rotate(-90deg)}
+.ring b{position:absolute;inset:0;display:grid;place-items:center;font-size:13px;font-weight:600}
+.chip{font-size:11px;padding:2px 7px;border-radius:99px;background:rgba(255,255,255,.08)}
+.temp{background:rgba(255,170,90,.16);color:#ffb37a}
+.list{flex:1;min-height:0;overflow-y:auto;padding-right:4px;margin-right:-6px;
+  mask-image:linear-gradient(#000 80%,transparent);scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.18) transparent}
+.pr{display:grid;grid-template-columns:16px 1fr 44px 46px;gap:7px;align-items:center;font-size:12px;padding:3.5px 0}
+.ico{width:16px;height:16px;border-radius:4px}
+.nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar{height:4px;border-radius:2px;background:rgba(255,255,255,.1);overflow:hidden}
+.bar i{display:block;height:100%;border-radius:2px}
+.v{text-align:right;font-size:11px}
+.rw{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.rw div{border-radius:10px;background:rgba(255,255,255,.05);padding:5px 8px}
+.agents{grid-row:1/3;grid-column:4}
+.tabs{display:flex;gap:4px}
+.tabs span{font-size:12px;padding:3px 9px;border-radius:99px;color:rgba(238,241,247,.6)}
+.tabs span.on{background:rgba(255,255,255,.12);color:#fff}
+.grp{border-radius:14px;background:rgba(255,255,255,.05);padding:8px 10px;margin-bottom:6px}
+.gh{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:600;margin-bottom:3px}
+.dot{width:7px;height:7px;border-radius:50%}
+.gh .x{margin-left:auto;font-size:11px;font-weight:500;color:#ff8a8a;padding:2px 8px;border-radius:99px;background:rgba(255,90,90,.12)}
+.p{display:grid;grid-template-columns:1fr auto 30px;gap:8px;align-items:center;font-size:12px;padding:3px 0}
+.p .cmd{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.port{font-size:11px;padding:1px 6px;border-radius:6px;background:rgba(120,200,255,.14);color:#8fd0ff}
+.v2{text-align:right}
+.orph{background:rgba(255,190,80,.08);border:1px dashed rgba(255,190,80,.35)}
+.search{grid-column:1/5;display:flex;align-items:center;gap:10px;padding:9px 14px;border-radius:16px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.07);font-size:13px}
+.pr{position:relative;border-radius:8px;margin:0 -6px;padding:3.5px 6px;cursor:default}
+.pr:hover,.pr.hov,.pr.sel{background:rgba(255,255,255,.08)}
+.pr.sel{box-shadow:inset 0 0 0 1px rgba(255,255,255,.14)}
+.acts{position:absolute;right:4px;top:50%;transform:translateY(-50%);display:none;gap:4px}
+.pr:hover .acts,.pr.hov .acts{display:flex}
+.pr:hover .v,.pr.hov .v{visibility:hidden}
+.ab{font-size:11px;padding:2px 8px;border-radius:7px;background:rgba(255,255,255,.12);color:#fff;border:0;font-family:inherit;cursor:pointer}
+.ab.kill{background:rgba(255,90,90,.18);color:#ff9a9a}
+.ab.kill.confirm{background:#e5484d;color:#fff}
+.agents{position:relative}
+.drawer{position:absolute;inset:0;padding:12px 12px 10px 14px;display:none;flex-direction:column;gap:10px;z-index:2}
+.agents.d>.row,.agents.d>.list{visibility:hidden}
+.chain span{cursor:pointer}
+.chain span:not(.me):hover{background:rgba(255,255,255,.16)}
+.drawer.on{display:flex}
+.dh{display:flex;align-items:center;gap:10px}
+.dh .ico{width:28px;height:28px;border-radius:8px}
+.cl{font-size:12px;line-height:1.5;padding:8px 10px;border-radius:10px;background:rgba(0,0,0,.28);word-break:break-all}
+.kv{display:grid;grid-template-columns:62px 1fr;gap:5px 10px;font-size:12px}
+.chain{display:flex;flex-wrap:wrap;gap:4px;align-items:center;font-size:11px}
+.chain span{padding:2px 7px;border-radius:7px;background:rgba(255,255,255,.08)}
+.chain span.me{background:rgba(143,180,255,.2);color:#cfe0ff}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.stats div{border-radius:10px;background:rgba(255,255,255,.05);padding:6px 8px;font-size:11px}
+.stats b{display:block;font-size:13px;margin-top:2px}
+.ab{white-space:nowrap}
+.dact{margin-top:auto;display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.dact .ab{padding:7px 10px;font-size:12px}
+.kbd{font-size:11px;padding:1px 6px;border-radius:6px;background:rgba(255,255,255,.1);color:rgba(238,241,247,.7)}
+</style></head><body>
+<div class="fit"><div class="scene" id="scene">
+ <div class="panel">
+  <div class="card" style="grid-column:1;grid-row:1">
+   <div class="row"><div class="ring" id="rc"></div><div><div class="k">CPU</div>
+    <div class="row" style="gap:5px;margin-top:5px"><span class="chip temp">62°</span><span class="chip mono">4.8GHz</span></div></div></div>
+   <div class="list" id="lc"></div></div>
+  <div class="card" style="grid-column:2;grid-row:1">
+   <div class="row"><div class="ring" id="rm"></div><div><div class="k">RAM</div>
+    <div class="row" style="gap:5px;margin-top:5px"><span class="chip mono">19.4/32G</span></div></div></div>
+   <div class="list" id="lm"></div></div>
+  <div class="card" style="grid-column:3;grid-row:1">
+   <div class="row"><div class="ring" id="rg"></div><div><div class="k">GPU</div>
+    <div class="row" style="gap:5px;margin-top:5px"><span class="chip temp">54°</span><span class="chip mono">3.1/16G</span></div></div></div>
+   <div class="list" id="lg"></div></div>
+  <div class="card" style="grid-column:1/3;grid-row:2;flex-direction:row;gap:12px">
+   <div style="flex:1;display:flex;flex-direction:column;gap:8px;min-width:0">
+    <div class="k">Network</div>
+    <div class="rw mono"><div><span class="dim">↓ </span><b>2.1</b><span class="dim"> MB/s</span></div><div><span class="dim">↑ </span><b>140</b><span class="dim"> KB/s</span></div></div>
+    <div class="list" id="ln"></div></div>
+   <div style="width:1px;background:rgba(255,255,255,.08)"></div>
+   <div style="flex:1;display:flex;flex-direction:column;gap:8px;min-width:0">
+    <div class="k">Disk</div>
+    <div class="rw mono"><div><span class="dim">R </span><b>48</b><span class="dim"> MB/s</span></div><div><span class="dim">W </span><b>12</b><span class="dim"> MB/s</span></div></div>
+    <div class="list" id="ld"></div></div>
+  </div>
+  <div class="card" style="grid-column:3;grid-row:2">
+   <div class="k">Drives</div>
+   <div class="list" id="dr" style="mask-image:none"></div></div>
+  <div class="card agents d" id="ag">
+   <div class="row" style="justify-content:space-between"><div class="tabs"><span class="on">Agents</span><span>Ports</span></div><span class="dim mono" style="font-size:11px">14 procs</span></div>
+   <div class="list" id="la"></div>
+   <div class="drawer on" id="dw">
+    <div class="dh"><span class="ico" id="dI" style="background:#5fb96a"></span><div style="flex:1;min-width:0"><div style="font-weight:600;font-size:14px" id="dN"></div><div class="dim mono" style="font-size:11px" id="dP"></div></div><button class="ab" onclick="closeD()">✕</button></div>
+    <div class="cl mono" id="dC"></div>
+    <div class="kv"><span class="dim">目錄</span><span class="mono" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" id="dD"></span>
+     <span class="dim">啟動</span><span id="dT"></span>
+     <span class="dim">Port</span><span id="dO"></span></div>
+    <div><div class="dim" style="font-size:11px;margin-bottom:5px">啟動鏈</div>
+     <div class="chain" id="dL"></div></div>
+    <div class="stats mono" id="dS"></div>
+    <div class="dim" style="font-size:11px" id="dK"></div>
+    <div class="dact"><button class="ab">開啟資料夾</button><button class="ab">複製指令</button><button class="ab kill" onclick="arm(this)">結束</button><button class="ab kill" onclick="arm(this)">結束整棵樹</button></div>
+   </div></div>
+  <div class="search"><span class="dim">⌕</span><span class="dim" style="flex:1">過濾 process、指令、port…</span><span class="kbd">Esc</span></div>
+ </div>
+</div></div>
+<script>
+const s=document.getElementById('scene');function fit(){const w=s.parentElement.clientWidth;const k=Math.min(1,w/1080);s.style.zoom=k}
+function ring(id,v,c){const r=21,C=2*Math.PI*r;document.getElementById(id).innerHTML=
+ `<svg width="52" height="52"><circle cx="26" cy="26" r="${r}" stroke="rgba(255,255,255,.1)" stroke-width="6" fill="none"/>
+ <circle cx="26" cy="26" r="${r}" stroke="${c}" stroke-width="6" fill="none" stroke-linecap="round" stroke-dasharray="${C*v/100} ${C}"/></svg><b>${v}%</b>`}
+const icol=['#4c8bf5','#5fb96a','#2b7cd3','#d97757','#9a7bff','#e0a33a','#7f8ea3','#e05a7a','#3fb6b0','#c9c9c9'];
+function list(id,rows,color,max,fmt){document.getElementById(id).innerHTML=rows.map(([n,v],i)=>
+ `<div class="pr${id==='lc'&&i==0?' hov':''}${n==='node · next dev'?' sel':''}" onclick="openD(this)"><span class="ico" style="background:${icol[i%10]}"></span><span class="nm">${n}</span><span class="bar"><i style="width:${v/max*100}%;background:${color}"></i></span><span class="v mono dim">${fmt(v)}</span><span class="acts"><button class="ab kill" onclick="event.stopPropagation();arm(this)">✕</button></span></div>`).join('')}
+const P={
+ 't3':{n:'T3 Code',pid:9120,c:'#3fb6b0',cmd:'"C:\\Users\\tav\\AppData\\Local\\Programs\\T3 Code\\T3 Code.exe"',cwd:'~',t:'今天 09:12 · 已執行 7h 3m',ports:[],up:null,s:['1.1%','612M','0.2M/s','12K/s'],kids:'claude · codex · 4 個 renderer'},
+ 'claude':{n:'claude',pid:15560,c:'#d97757',cmd:'"C:\\Users\\tav\\.local\\bin\\claude.exe" --output-format stream-json',cwd:'~/projects/wingo',t:'今天 13:40 · 已執行 2h 35m',ports:[],up:'t3',s:['2.4%','1.1G','0.3M/s','430K/s'],kids:'pwsh × 3 · node(mcp) × 2'},
+ 'pwsh':{n:'pwsh',pid:17004,c:'#2b7cd3',cmd:'pwsh.exe -NoProfile -Command "npm run dev"',cwd:'~/projects/wingo',t:'今天 14:02 · 已執行 2h 13m',ports:[],up:'claude',s:['0%','62M','0','0'],kids:'npm'},
+ 'npm':{n:'npm',pid:17320,c:'#e05a7a',cmd:'node "C:\\Program Files\\nodejs\\node_modules\\npm\\bin\\npm-cli.js" run dev',cwd:'~/projects/wingo',t:'今天 14:02 · 已執行 2h 13m',ports:[],up:'pwsh',s:['0%','48M','0','0'],kids:'node · next dev'},
+ 'node · next dev':{n:'node · next dev',pid:18432,c:'#5fb96a',cmd:'"C:\\Program Files\\nodejs\\node.exe" C:\\Users\\tav\\projects\\wingo\\node_modules\\next\\dist\\bin\\next dev --turbo -p 3000',cwd:'~/projects/wingo',t:'今天 14:02 · 已執行 2h 13m',ports:[':3000',':3001'],up:'npm',s:['4.2%','881M','4M/s','184K/s'],kids:'node(postcss) · node(turbopack) · esbuild'}
+};
+const chainOf=k=>{const a=[];while(k&&P[k]){a.unshift(k);k=P[k].up}return a};
+function show(k){const p=P[k]||{...P['node · next dev'],n:k,up:null};
+ dN.textContent=p.n;dP.textContent=`PID ${p.pid} · 使用者 tav`;dI.style.background=p.c;dC.textContent=p.cmd;dD.textContent=p.cwd;dT.textContent=p.t;
+ dO.innerHTML=p.ports.length?p.ports.map(x=>`<span class="port mono">${x}</span>`).join(' '):'<span class="dim">—</span>';
+ dL.innerHTML=chainOf(P[k]?k:null).concat(P[k]?[]:[k]).map(x=>`<span class="${x===k?'me':''}" onclick="show('${x}')">${P[x]?P[x].n.split(' · ')[0]:x}</span>`).join('›');
+ dS.innerHTML=['CPU','RAM','Disk','Net'].map((h,i)=>`<div><span class="dim">${h}</span><b>${p.s[i]}</b></div>`).join('');
+ dK.textContent='子程序 · '+p.kids;
+ document.querySelectorAll('.pr').forEach(e=>e.classList.toggle('sel',e.querySelector('.nm').textContent===k));
+ ag.classList.add('d');dw.classList.add('on')}
+function openD(r){show(r.querySelector('.nm').textContent)}
+function closeD(){dw.classList.remove('on');ag.classList.remove('d');document.querySelectorAll('.pr.sel').forEach(e=>e.classList.remove('sel'))}
+function arm(b){if(b.classList.contains('confirm')){b.closest('.pr')?.remove();b.classList.remove('confirm');b.textContent=b.dataset.t;return}b.dataset.t=b.textContent;b.classList.add('confirm');b.textContent='確定？';setTimeout(()=>{if(b.classList.contains('confirm')){b.classList.remove('confirm');b.textContent=b.dataset.t}},2500)}
+ring('rc',23,'#8fb4ff');ring('rm',61,'#d6a8ff');ring('rg',8,'#7fd1a8');
+list('lc',[['chrome',6.1],['node · next dev',4.2],['Code',3.3],['claude',2.4],['dwm',1.6],['MsMpEng',1.1],['explorer',.8],['go',.6],['Discord',.4],['svchost',.3]],'#8fb4ff',7,v=>v.toFixed(1)+'%');
+list('lm',[['chrome',3.2],['Code',1.9],['claude',1.1],['node · next dev',.86],['Discord',.62],['explorer',.31],['MsMpEng',.28],['dwm',.2],['wingo',.044]],'#d6a8ff',3.4,v=>v>=1?v.toFixed(1)+'G':Math.round(v*1024)+'M');
+list('lg',[['dwm',3.1],['chrome',2.4],['Code',1.2],['Discord',.6],['explorer',.3],['wingo',.1]],'#7fd1a8',3.4,v=>v.toFixed(1)+'%');
+list('ln',[['chrome',1.4],['claude',.42],['node · next dev',.18],['OneDrive',.09],['Discord',.04],['svchost',.01]],'#8fd0ff',1.5,v=>v>=1?v.toFixed(1)+'M':Math.round(v*1024)+'K');
+list('ld',[['MsMpEng',22],['chrome',11],['SearchIndexer',7],['node · next dev',4],['Code',2.5],['OneDrive',1.2]],'#ffb37a',24,v=>v+'M');
+document.getElementById('dr').innerHTML=[['C:',412,1000,'NVMe'],['D:',1240,4000,'SSD'],['E:',3100,8000,'HDD']].map(([n,u,t,ty])=>
+ `<div style="padding:5px 0"><div class="row" style="justify-content:space-between;font-size:12px"><span><b>${n}</b> <span class="dim">${ty}</span></span><span class="mono dim" style="font-size:11px">${u>=1000?(u/1000).toFixed(1)+'T':u+'G'} / ${t>=1000?t/1000+'T':t+'G'}</span></div>
+ <div class="bar" style="margin-top:5px;height:6px;border-radius:3px"><i style="width:${u/t*100}%;background:#ffb37a"></i></div></div>`).join('');
+const G=(c,name,sub,rows,o)=>`<div class="grp ${o?'orph':''}"><div class="gh"><span class="dot" style="background:${c}"></span>${name}<span class="dim" style="font-weight:400">${sub}</span><span class="x">kill ${rows.length}</span></div>${rows.map(([cmd,port,t])=>`<div class="p"><span class="cmd mono">${cmd}</span>${port?`<span class="port mono">${port}</span>`:'<span></span>'}<span class="dim mono v2">${t}</span></div>`).join('')}</div>`;
+document.getElementById('la').innerHTML=
+ G('#d97757','claude',' · t3',[['node next dev',':3000','2h'],['node vitest --watch','','40m'],['go run ./cmd/wingo','','6m'],['pwsh -c npm run lint','','1m']])+
+ G('#7fd1a8','codex',' · orca',[['python -m http.server',':8000','5h'],['cargo watch -x test','','2h']])+
+ G('#b69cff','opencode','',[['bun run dev',':5173','1h'],['bun test --watch','','1h']])+
+ G('#5aa9ff','agy','',[['node storybook dev',':6006','3h']])+
+ G('#ffbe50','orphans','',[['node esbuild --watch','','1d'],['deno task serve',':8787','3d'],['python manage.py runserver',':8001','4d']],1);
+show('node · next dev');fit();addEventListener('resize',fit);
+</script>
+</body></html>
