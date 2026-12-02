@@ -69,10 +69,12 @@ const (
 	visualPutScale                      = 34
 	visualPutSize                       = 36
 	containerGetChildren                = 6
+	collectionInsertAtBottom            = 8
 	collectionInsertAtTop               = 9
 	spriteVisualPutBrush                = 7
 	colorBrushPutColor                  = 7
 	roundedPutCornerRadius              = 7
+	roundedPutOffset                    = 9
 	roundedPutSize                      = 11
 	shapeVisualGetShapes                = 6
 	vectorAppend                        = 13
@@ -180,20 +182,28 @@ type Glass struct {
 	backdrop       obj // ISpriteVisual of the blurred desktop
 	backdropVisual obj
 	shapes         obj // IVisual of the tint and edge
+	shadow         obj // IVisual of the shadow rings
 	geom, clipGeom obj // ICompositionRoundedRectangleGeometry
 	edgeGeom       obj
 	edgeShape      obj // ICompositionShape, inset half a pixel
 	tint, edge     obj // ICompositionColorBrush
 	w, h, dpi      float32
+	pad            [4]float32
+	rings          []obj // ICompositionRoundedRectangleGeometry of the shadow
 }
 
+const shadowRings = 14
+
 // Attach puts glass under hwnd's content. Call it on the window's thread.
-func Attach(hwnd uintptr, radius float32, dark bool) (g *Glass, err error) {
+//
+// pad is the room around the pane, in DIPs (left, top, right, bottom),
+// where its shadow falls.
+func Attach(hwnd uintptr, radius float32, pad [4]float32, dark bool) (g *Glass, err error) {
 	if err := ensureCompositor(); err != nil {
 		return nil, err
 	}
 	c := &compositor
-	g = &Glass{hwnd: hwnd, radius: radius, dark: dark}
+	g = &Glass{hwnd: hwnd, radius: radius, pad: pad, dark: dark}
 	// Windows draws neither its corners nor its border; the glass shows
 	// what is behind the window
 	dwm := func(attr uint32, v int32) {
@@ -298,7 +308,7 @@ func Attach(hwnd uintptr, radius float32, dark bool) (g *Glass, err error) {
 		return nil, err
 	}
 	g.edge = edgeCB
-	add := func(geom, brush obj, stroke bool) (obj, error) {
+	add := func(coll, geom, brush obj, stroke bool) (obj, error) {
 		gg, _ := qi(geom, &iidICompositionGeometry)
 		defer release(gg)
 		ss, err := out(c.c5, compositor5CreateSpriteShapeWithGeo, uintptr(gg))
@@ -319,18 +329,52 @@ func Attach(hwnd uintptr, radius float32, dark bool) (g *Glass, err error) {
 			return nil, err
 		}
 		shape, _ := qi(ss, &iidICompositionShape)
-		if err := call(shapes, vectorAppend, uintptr(shape)); err != nil {
+		if err := call(coll, vectorAppend, uintptr(shape)); err != nil {
 			release(shape)
 			return nil, err
 		}
 		return shape, nil
 	}
-	fill, err := add(g.geom, g.tint, false)
+	// the shadow: rings of faint black, wider and lower each, on a visual
+	// under the opaque backdrop, so only what falls outside the pane shows
+	shadowSV, err := out(c.c5, compositor5CreateShapeVisual)
+	if err != nil {
+		return nil, err
+	}
+	g.shadow, _ = qi(shadowSV, &iidIVisual)
+	shadowShapes, err := out(shadowSV, shapeVisualGetShapes)
+	release(shadowSV)
+	if err != nil {
+		return nil, err
+	}
+	defer release(shadowShapes)
+	if err := call(children, collectionInsertAtBottom, uintptr(g.shadow)); err != nil {
+		return nil, err
+	}
+	for i := range shadowRings {
+		geom, err := out(c.c5, compositor5CreateRoundedRectGeom)
+		if err != nil {
+			return nil, err
+		}
+		a := 0.9 * math.Pow(1-float64(i)/shadowRings, 2) / shadowRings
+		brush, err := out(c.c, compositorCreateColorBrushWithColor, color(0, 0, 0, a))
+		if err != nil {
+			return nil, err
+		}
+		ring, err := add(shadowShapes, geom, brush, false)
+		release(brush)
+		if err != nil {
+			return nil, err
+		}
+		release(ring)
+		g.rings = append(g.rings, geom)
+	}
+	fill, err := add(shapes, g.geom, g.tint, false)
 	if err != nil {
 		return nil, err
 	}
 	release(fill)
-	if g.edgeShape, err = add(g.edgeGeom, g.edge, true); err != nil {
+	if g.edgeShape, err = add(shapes, g.edgeGeom, g.edge, true); err != nil {
 		return nil, err
 	}
 	if err := call(children, collectionInsertAtTop, uintptr(g.shapes)); err != nil {
@@ -386,15 +430,28 @@ func (g *Glass) Sync() {
 	rad := g.radius * s
 	call(g.backdropVisual, visualPutSize, vec2(w, h))
 	call(g.shapes, visualPutSize, vec2(w, h))
+	call(g.shadow, visualPutSize, vec2(w, h))
+	// the pane, inside the padding
+	x, y := g.pad[0]*s, g.pad[1]*s
+	pw, ph := w-x-g.pad[2]*s, h-y-g.pad[3]*s
 	for _, geom := range []obj{g.clipGeom, g.geom} {
-		call(geom, roundedPutSize, vec2(w, h))
+		call(geom, roundedPutOffset, vec2(x, y))
+		call(geom, roundedPutSize, vec2(pw, ph))
 		call(geom, roundedPutCornerRadius, vec2(rad, rad))
 	}
 	// the hairline sits half a pixel in, so all of it shows
-	call(g.edgeGeom, roundedPutSize, vec2(w-1, h-1))
+	call(g.edgeGeom, roundedPutOffset, vec2(x+0.5, y+0.5))
+	call(g.edgeGeom, roundedPutSize, vec2(pw-1, ph-1))
 	call(g.edgeGeom, roundedPutCornerRadius, vec2(rad-0.5, rad-0.5))
-	call(g.edgeShape, shapePutOffset, vec2(0.5, 0.5))
-	center := [3]float32{w / 2, h / 2, 0}
+	// each ring spreads further and falls lower, to 24 and 12 DIPs
+	for i, geom := range g.rings {
+		f := float32(i+1) / shadowRings
+		e, dy := 24*f*s, 12*f*s
+		call(geom, roundedPutOffset, vec2(x-e, y-e+dy))
+		call(geom, roundedPutSize, vec2(pw+2*e, ph+2*e))
+		call(geom, roundedPutCornerRadius, vec2(rad+e, rad+e))
+	}
+	center := [3]float32{x + pw/2, y + ph/2, 0}
 	call(g.rootVisual, visualPutCenterPoint, uintptr(unsafe.Pointer(&center[0])))
 }
 

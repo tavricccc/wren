@@ -83,12 +83,16 @@ func (l *Launcher) View(c *ui.Context) {
 	l.pal = l.Look.palette(c)
 	l.icons.frame()
 	pal := l.pal
-	c.Root().Background(ui.Transparent)
+	win := c.Root().Background(ui.Transparent).Padding(Pad[1], Pad[2], Pad[3], Pad[0]) // the shadow's room
 	l.refresh()
 	l.keys(c)
 
 	root := ui.Column(c).Background(pal.panel).Radius(Radius).Border(1, pal.edge).Font(sans).TextColor(pal.text).FontSize(13)
 	root.Opacity(1 - l.Dim)
+	// a click on the shadow is a click outside
+	if win.Clicked() && !root.Hovered() && l.Hide != nil {
+		l.Hide()
+	}
 	root.Draw(func(_ *ui.Painter, r ui.Rect) {
 		if h := int(r.H + 0.5); h != l.height && l.Resize != nil {
 			l.height = h

@@ -59,7 +59,7 @@ func (p *Popup) View(c *ui.Context) {
 	p.pal = p.Look.palette(c)
 	p.loads = 0
 	pal := p.pal
-	c.Root().Background(ui.Transparent)
+	win := c.Root().Background(ui.Transparent).Padding(Pad[1], Pad[2], Pad[3], Pad[0]) // the shadow's room
 
 	if c.Shortcut(0, ui.KeyEscape) {
 		switch {
@@ -76,6 +76,10 @@ func (p *Popup) View(c *ui.Context) {
 
 	root := ui.Column(c).Fill().Padding(8).Gap(8).Background(pal.panel).Radius(Radius).Border(1, pal.edge).Font(sans).TextColor(pal.text).FontSize(12)
 	root.Opacity(1 - p.Dim)
+	// a click on the shadow is a click outside
+	if win.Clicked() && !root.Hovered() && p.Close != nil {
+		p.Close()
+	}
 	root.Children(func() {
 		if p.Data == nil {
 			ui.Text(c, "…").TextColor(pal.muted).Padding(16)

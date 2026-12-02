@@ -6,6 +6,10 @@ import "github.com/egoist/mygo/ui"
 // rounds a window's at no more than 8 DIPs.
 const Radius = 22
 
+// Pad is the room around a panel inside its window, where the shadow
+// falls: left, top, right, bottom, in DIPs.
+var Pad = [4]float32{28, 20, 28, 40}
+
 const (
 	sans = "Instrument Sans, GenYo Gothic TW, Segoe UI Variable Text, Microsoft JhengHei UI, system-ui"
 	mono = "DM Mono, Cascadia Mono, Consolas, monospace"

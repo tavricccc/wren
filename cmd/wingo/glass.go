@@ -19,7 +19,7 @@ func glaze(w *mygo.Window, look *popup.Look) *glass.Glass {
 	if os.Getenv("WINGO_DEBUG") != "" {
 		glass.Debugf = log.Printf
 	}
-	g, err := glass.Attach(w.NativeHandle(), popup.Radius, true)
+	g, err := glass.Attach(w.NativeHandle(), popup.Radius, popup.Pad, true)
 	if err != nil {
 		log.Print("glass: ", err)
 		return nil

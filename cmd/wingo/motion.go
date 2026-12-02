@@ -43,6 +43,13 @@ var (
 	easeSmooth = bezier(0.2, 0, 0, 1)        // exit and fades
 )
 
+// The shadow's room around a panel, in whole DIPs.
+var (
+	padX = int(popup.Pad[0] + popup.Pad[2])
+	padY = int(popup.Pad[1] + popup.Pad[3])
+)
+
+// newMotion moves win, whose panel is width DIPs wide.
 func newMotion(win *mygo.Window, g *glass.Glass, look *popup.Look, width int) *motion {
 	m := &motion{win: win, g: g, look: look, width: width, scale: enterScale}
 	m.apply()
@@ -158,7 +165,8 @@ func (m *motion) stepResize() {
 }
 
 func (m *motion) setSize() {
-	m.win.SetContentSize(m.width, int(math.Round(m.h)))
+	h := int(math.Round(m.h))
+	m.win.SetContentSize(m.width+padX, h+padY)
 	if m.g != nil {
 		m.g.Sync()
 	}

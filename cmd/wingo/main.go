@@ -65,6 +65,8 @@ func (a *app) place() {
 	}
 	area := mygo.Screen.DisplayNearestPoint(pt).WorkArea
 	b := a.panel.Bounds()
+	// place the panel; the window has the shadow's room around it
+	b.Width, b.Height = popup.Width, popup.Height
 	x := area.X + area.Width - b.Width - gap
 	y := area.Y + area.Height - b.Height - gap
 	if anchor.Width > 0 && anchor.Height > 0 {
@@ -80,7 +82,7 @@ func (a *app) place() {
 	if os.Getenv("WINGO_DEBUG") != "" {
 		log.Printf("place anchor=%+v area=%+v bounds=%+v -> %d,%d", anchor, area, b, x, y)
 	}
-	a.panel.SetPosition(x, y)
+	a.panel.SetPosition(x-int(popup.Pad[0]), y-int(popup.Pad[1]))
 	if os.Getenv("WINGO_DEBUG") != "" {
 		d := mygo.Screen.DisplayNearestPoint(pt)
 		log.Printf("display %+v after=%+v", d, a.panel.Bounds())
@@ -95,8 +97,8 @@ func (a *app) makePanel() {
 		Frameless:     true,
 		Transparent:   true,
 		DisableShadow: true, // the content draws its own rounded panel
-		Width:         popup.Width,
-		Height:        popup.Height,
+		Width:         popup.Width + padX,
+		Height:        popup.Height + padY,
 		DisableResize: true,
 		Content:       ui.View(a.pop.View),
 	})

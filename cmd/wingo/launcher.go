@@ -28,7 +28,7 @@ func (a *app) makeLauncher() {
 		Frameless:     true,
 		Transparent:   true,
 		DisableShadow: true, // the content draws its own rounded panel
-		Width:         popup.LauncherWidth,
+		Width:         popup.LauncherWidth + padX,
 		Height:        120,
 		DisableResize: true,
 		Content:       ui.View(a.lau.View),
@@ -70,7 +70,7 @@ func (a *app) showLauncher(q string) {
 	pt := mygo.Screen.CursorScreenPoint()
 	area := mygo.Screen.DisplayNearestPoint(pt).WorkArea
 	if !a.lwin.IsVisible() {
-		a.lwin.SetPosition(area.X+(area.Width-popup.LauncherWidth)/2, area.Y+area.Height/5)
+		a.lwin.SetPosition(area.X+(area.Width-popup.LauncherWidth)/2-int(popup.Pad[0]), area.Y+area.Height/5-int(popup.Pad[1]))
 	}
 	a.lmo.show()
 	if time.Since(a.indexedAt) > 5*time.Minute {
