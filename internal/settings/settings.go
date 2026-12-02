@@ -14,7 +14,16 @@ type Settings struct {
 	// LoginSeen: the first run of the installed app has turned on opening
 	// at login, which the user may since have turned off.
 	LoginSeen bool `json:"loginSeen,omitempty"`
+	// Font is the text font's family; "" is the default.
+	Font string `json:"font,omitempty"`
+	// NetBits shows network speeds in bits per second.
+	NetBits bool `json:"netBits,omitempty"`
+	// Hotkey opens the launcher, as an accelerator such as "Alt+Space".
+	Hotkey string `json:"hotkey,omitempty"`
 }
+
+// DefaultHotkey opens the launcher unless the user chose another.
+const DefaultHotkey = "Alt+Space"
 
 func path() string {
 	dir, err := os.UserConfigDir()
@@ -29,6 +38,9 @@ func Load() Settings {
 	s := Settings{Accent: "ice"}
 	if b, err := os.ReadFile(path()); err == nil {
 		_ = json.Unmarshal(b, &s)
+	}
+	if s.Hotkey == "" {
+		s.Hotkey = DefaultHotkey
 	}
 	return s
 }

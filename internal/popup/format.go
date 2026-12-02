@@ -2,6 +2,7 @@ package popup
 
 import (
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -38,6 +39,35 @@ func rate(b float64) (string, string) {
 		return fmt.Sprintf("%.0f", b/(1<<10)), "KB/s"
 	}
 	return fmt.Sprintf("%.0f", b), "B/s"
+}
+
+// NetBits shows network speeds in bits (Mb/s) rather than bytes (MB/s).
+var NetBits bool
+
+// netRate is rate for network speeds, in bits or bytes as NetBits says.
+func netRate(b float64) (string, string) {
+	if !NetBits {
+		return rate(b)
+	}
+	b *= 8
+	switch {
+	case b >= 1e9:
+		return trim(b / 1e9), "Gb/s"
+	case b >= 1e6:
+		return trim(b / 1e6), "Mb/s"
+	case b >= 1e3:
+		return fmt.Sprintf("%.0f", b/1e3), "Kb/s"
+	}
+	return fmt.Sprintf("%.0f", b), "b/s"
+}
+
+// netShort is a short network speed: 12M, 3.4K (bytes) or 96Mb, 27Kb.
+func netShort(b float64) string {
+	if !NetBits {
+		return bytesShort(b)
+	}
+	n, u := netRate(b)
+	return n + strings.TrimSuffix(u, "/s")
 }
 
 // dur: 40s, 6m, 2h, 3d.

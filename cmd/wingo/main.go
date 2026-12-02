@@ -39,6 +39,7 @@ type app struct {
 	usage     *launcher.Usage
 	indexedAt time.Time
 	pmo, lmo  *motion // the popup's and the launcher's comings and goings
+	prefsWin  *mygo.Window
 }
 
 func (a *app) togglePopup() {
@@ -119,55 +120,29 @@ func (a *app) ready() {
 	if err != nil {
 		log.Fatal("tray: ", err)
 	}
-	var accents []*mygo.MenuItem
-	for _, ac := range popup.Accents {
-		accents = append(accents, &mygo.MenuItem{Label: ac.Name, Type: mygo.MenuItemRadio, Checked: ac.ID == a.pop.Accent,
-			Click: func(*mygo.MenuItem, *mygo.Window) {
-				a.pop.Accent = ac.ID
-				a.lau.Accent = ac.ID
-				a.prefs.Accent = ac.ID
-				if err := a.prefs.Save(); err != nil {
-					log.Print("settings: ", err)
-				}
-				a.panel.Invalidate()
-			}})
+	menu := func() *mygo.Menu {
+		return mygo.NewMenu([]*mygo.MenuItem{
+			{Label: "開啟監控", Click: func(*mygo.MenuItem, *mygo.Window) { a.togglePopup() }},
+			{Label: "開啟啟動器", Accelerator: a.prefs.Hotkey, Click: func(*mygo.MenuItem, *mygo.Window) { a.showLauncher("") }},
+			{Label: "設定…", Click: func(*mygo.MenuItem, *mygo.Window) { a.showPrefs() }},
+			mygo.Separator(),
+			{Label: "結束 wingo", Role: mygo.RoleQuit},
+		})
 	}
-	menu := mygo.NewMenu([]*mygo.MenuItem{
-		{Label: "開啟監控", Click: func(*mygo.MenuItem, *mygo.Window) { a.togglePopup() }},
-		{Label: "開啟啟動器", Accelerator: "Alt+Space", Click: func(*mygo.MenuItem, *mygo.Window) { a.showLauncher("") }},
-		{Label: "主色", Submenu: accents},
-		{Label: "Win 鍵開啟啟動器", Type: mygo.MenuItemCheckbox, Checked: !a.prefs.NoWinKey,
-			Click: func(it *mygo.MenuItem, _ *mygo.Window) {
-				a.prefs.NoWinKey = !it.Checked
-				if err := a.prefs.Save(); err != nil {
-					log.Print("settings: ", err)
-				}
-				a.setWinKey()
-			}},
-		{Label: "開機時啟動", Type: mygo.MenuItemCheckbox, Checked: mygo.App.OpenAtLogin(),
-			Click: func(it *mygo.MenuItem, _ *mygo.Window) {
-				if err := mygo.App.SetOpenAtLogin(it.Checked); err != nil {
-					log.Print("login: ", err)
-				}
-			}},
-		mygo.Separator(),
-		{Label: "結束 wingo", Role: mygo.RoleQuit},
-	})
 	a.makePanel()
 	a.makeLauncher()
 	a.glass = glaze(a.panel, &a.pop.Look)
 	a.lglass = glaze(a.lwin, &a.lau.Look)
 	a.pmo = newMotion(a.panel, a.glass, &a.pop.Look, popup.Width)
 	a.lmo = newMotion(a.lwin, a.lglass, &a.lau.Look, popup.LauncherWidth)
-	if err := mygo.GlobalShortcut.Register("Alt+Space", a.toggleLauncher); err != nil {
-		log.Print("shortcut: ", err)
-	}
+	a.makePrefs()
+	a.registerHotkey()
 	a.setWinKey()
 	mygo.App.OnWillQuit(func(*mygo.QuitEvent) { winkey.Stop() })
 	a.tray.OnClick(a.togglePopup)
 	a.tray.OnRightClick(func() {
 		a.pmo.hide()
-		a.tray.SetMenu(menu)
+		a.tray.SetMenu(menu())
 		defer a.tray.SetMenu(nil)
 		a.tray.PopUpMenu()
 	})
@@ -230,6 +205,8 @@ func main() {
 	}
 	a := &app{pop: popup.New(), prefs: settings.Load()}
 	a.pop.Accent = a.prefs.Accent
+	popup.SetFont(a.prefs.Font)
+	popup.NetBits = a.prefs.NetBits
 	if v := os.Getenv("WINGO_ACCENT"); v != "" {
 		a.pop.Accent = v
 	}

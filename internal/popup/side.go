@@ -269,7 +269,7 @@ func (p *Popup) details(c *ui.Context, pr *proc.Process) {
 			stat("RAM", bytesShort(float64(pr.Mem)))
 			stat("Disk", bytesShort(pr.ReadRate+pr.WriteRate)+"/s")
 			if pr.NetRate >= 0 {
-				stat("Net", bytesShort(pr.NetRate)+"/s")
+				stat("Net", netShort(pr.NetRate)+"/s")
 			} else {
 				stat("GPU", pct(max(pr.GPU, 0)))
 			}

@@ -11,9 +11,23 @@ const Radius = 28
 var Pad = [4]float32{28, 20, 28, 40}
 
 const (
-	sans = "Instrument Sans, GenYo Gothic TW, Segoe UI Variable Text, Microsoft JhengHei UI, system-ui"
-	mono = "DM Mono, Cascadia Mono, Consolas, monospace"
+	sansFallback = "Instrument Sans, GenYo Gothic TW, Segoe UI Variable Text, Microsoft JhengHei UI, system-ui"
+	mono         = "DM Mono, Cascadia Mono, Consolas, monospace"
 )
+
+// sans is the windows' text font: the chosen family, then the defaults.
+var sans = sansFallback
+
+// Font is the text font, with its fallbacks.
+func Font() string { return sans }
+
+// SetFont makes family the text font; "" restores the default.
+func SetFont(family string) {
+	sans = sansFallback
+	if family != "" {
+		sans = family + ", " + sansFallback
+	}
+}
 
 // Accent is one main color, in a dark and a light shade.
 type Accent struct {

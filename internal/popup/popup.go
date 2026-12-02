@@ -354,7 +354,7 @@ func (p *Popup) procCard(c *ui.Context) {
 		{func(x *proc.Process) float64 { return x.GPU }, 0.05, pct,
 			func(x *proc.Process) ui.Color { return pal.procLoad(x.GPU) }},
 		{func(x *proc.Process) float64 { return x.ReadRate + x.WriteRate }, 1024, bytesShort, nil},
-		{func(x *proc.Process) float64 { return x.NetRate }, 0, bytesShort, nil},
+		{func(x *proc.Process) float64 { return x.NetRate }, 0, netShort, nil},
 	}
 	m := ms[p.sort]
 	ui.Column(c.Key("procs")).Height(procH).Gap(8).Padding(10, 12, 8, 12).
@@ -406,6 +406,9 @@ func (p *Popup) rates(c *ui.Context) {
 					v float64
 				}{{r.a, r.av}, {r.b, r.bv}} {
 					n, u := rate(x.v)
+					if r.name == "Network" {
+						n, u = netRate(x.v)
+					}
 					ui.Row(c).Gap(5).AlignItems(ui.Baseline).Font(mono).Children(func() {
 						ui.Text(c, x.l).Width(12).TextColor(pal.muted)
 						ui.Text(c, n).FontSize(17).FontWeight(600)
