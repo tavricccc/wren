@@ -13,18 +13,9 @@ import (
 	"wingo/internal/proc"
 )
 
-// sideCard is the tall right column: agents or ports, or the details of
-// the selected process in their place.
+// sideCard shows the agents' processes, or every listening port.
 func (p *Popup) sideCard(c *ui.Context) {
-	box := p.card(c, 1.35)
-	if p.hasSel {
-		if pr := p.selected(); pr != nil {
-			box.Children(func() { p.details(c, pr) })
-			return
-		}
-		p.hasSel = false
-	}
-	box.Children(func() {
+	p.card(c, 1).Children(func() {
 		pal := p.pal
 		ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
 			for i, name := range []string{"Agents", "Ports"} {
