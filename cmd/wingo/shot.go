@@ -18,14 +18,21 @@ func (a *app) maybeShot() {
 	}
 	go func() {
 		time.Sleep(2500 * time.Millisecond)
+		win := a.panel
+		q, launch := os.LookupEnv("WINGO_LAUNCH") // the launcher, with this query
 		mygo.RunOnMain(func() {
+			if launch {
+				win = a.lwin
+				a.showLauncher(q)
+				return
+			}
 			a.togglePopup()
 			a.pop.SetView(envInt("WINGO_VIEW", 1) - 1)
 			a.pop.SetSort(envInt("WINGO_SORT", 1) - 1)
 		})
 		time.Sleep(time.Duration(envInt("WINGO_SHOT_WAIT", 1500)) * time.Millisecond)
 		mygo.RunOnMain(func() {
-			png, err := a.panel.CapturePage()
+			png, err := win.CapturePage()
 			if err != nil {
 				log.Print("shot: ", err)
 			} else {

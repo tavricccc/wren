@@ -2,6 +2,10 @@ package popup
 
 import "github.com/egoist/mygo/ui"
 
+// Radius of the windows' own corners: they draw them, as Windows 11
+// rounds a window's at no more than 8 DIPs.
+const Radius = 22
+
 const (
 	sans = "Instrument Sans, GenYo Gothic TW, Segoe UI Variable Text, Microsoft JhengHei UI, system-ui"
 	mono = "DM Mono, Cascadia Mono, Consolas, monospace"
@@ -35,6 +39,7 @@ func accentByID(id string) Accent {
 // palette is the popup's colors: neutrals, one accent, and red for kills.
 type palette struct {
 	panel, card, cardBorder, row, rowSel, chip ui.Color
+	edge                                       ui.Color // the window's outline
 	text, muted, faint                         ui.Color
 	track                                      ui.Color
 	accent, accentBg                           ui.Color
@@ -49,6 +54,7 @@ func paletteFor(dark, material bool, accent string) *palette {
 		acc := ui.Hex(a.Dark)
 		p := &palette{
 			panel:      ui.RGBA(16, 18, 24, 0.55),
+			edge:       ui.RGBA(255, 255, 255, 0.12),
 			card:       ui.RGBA(255, 255, 255, 0.06),
 			cardBorder: ui.RGBA(255, 255, 255, 0.07),
 			row:        ui.RGBA(255, 255, 255, 0.08),
@@ -71,6 +77,7 @@ func paletteFor(dark, material bool, accent string) *palette {
 	acc := ui.Hex(a.Light)
 	p := &palette{
 		panel:      ui.RGBA(250, 250, 252, 0.62),
+		edge:       ui.RGBA(0, 0, 0, 0.14),
 		card:       ui.RGBA(255, 255, 255, 0.55),
 		cardBorder: ui.RGBA(0, 0, 0, 0.06),
 		row:        ui.RGBA(0, 0, 0, 0.05),

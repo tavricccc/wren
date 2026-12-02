@@ -14,6 +14,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
+	"wingo/internal/launcher"
 	"wingo/internal/monitor"
 	"wingo/internal/popup"
 	"wingo/internal/settings"
@@ -27,6 +28,12 @@ type app struct {
 
 	quitting bool
 	prefs    settings.Settings
+
+	lwin      *mygo.Window // the launcher, hidden while closed
+	lau       *popup.Launcher
+	index     *launcher.Index
+	usage     *launcher.Usage
+	indexedAt time.Time
 }
 
 func (a *app) togglePopup() {
@@ -82,8 +89,7 @@ func (a *app) makePanel() {
 		Hidden:        true,
 		Frameless:     true,
 		Transparent:   true,
-		Vibrancy:      mygo.VibrancyPopover,
-		CornerRadius:  12,
+		DisableShadow: true, // the content draws its own rounded panel
 		Width:         popup.Width,
 		Height:        popup.Height,
 		DisableResize: true,
@@ -110,6 +116,7 @@ func (a *app) ready() {
 		accents = append(accents, &mygo.MenuItem{Label: ac.Name, Type: mygo.MenuItemRadio, Checked: ac.ID == a.pop.Accent,
 			Click: func(*mygo.MenuItem, *mygo.Window) {
 				a.pop.Accent = ac.ID
+				a.lau.Accent = ac.ID
 				a.prefs.Accent = ac.ID
 				if err := a.prefs.Save(); err != nil {
 					log.Print("settings: ", err)
@@ -119,11 +126,16 @@ func (a *app) ready() {
 	}
 	menu := mygo.NewMenu([]*mygo.MenuItem{
 		{Label: "開啟監控", Click: func(*mygo.MenuItem, *mygo.Window) { a.togglePopup() }},
+		{Label: "開啟啟動器", Accelerator: "Alt+Space", Click: func(*mygo.MenuItem, *mygo.Window) { a.showLauncher("") }},
 		{Label: "主色", Submenu: accents},
 		mygo.Separator(),
 		{Label: "結束 wingo", Role: mygo.RoleQuit},
 	})
 	a.makePanel()
+	a.makeLauncher()
+	if err := mygo.GlobalShortcut.Register("Alt+Space", a.toggleLauncher); err != nil {
+		log.Print("shortcut: ", err)
+	}
 	a.tray.OnClick(a.togglePopup)
 	a.tray.OnRightClick(func() {
 		a.panel.Hide()
@@ -141,6 +153,9 @@ func (a *app) ready() {
 			a.data = d
 			if a.panel.IsVisible() {
 				a.panel.Update(func() { a.pop.Data = d })
+			}
+			if a.lwin.IsVisible() {
+				a.lwin.Invalidate()
 			}
 		})
 	})

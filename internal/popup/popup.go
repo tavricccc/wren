@@ -75,7 +75,7 @@ func (p *Popup) View(c *ui.Context) {
 		}
 	}
 
-	root := ui.Column(c).Fill().Padding(8).Gap(8).Background(pal.panel).Font(sans).TextColor(pal.text).FontSize(12)
+	root := ui.Column(c).Fill().Padding(8).Gap(8).Background(pal.panel).Radius(Radius).Border(1, pal.edge).Font(sans).TextColor(pal.text).FontSize(12)
 	root.Children(func() {
 		if p.Data == nil {
 			ui.Text(c, "…").TextColor(pal.muted).Padding(16)
