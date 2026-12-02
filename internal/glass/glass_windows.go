@@ -63,8 +63,10 @@ const (
 	compositor6CreateGeometricClipWith  = 7
 	desktopInteropCreateTarget          = 3 // IUnknown, then CreateDesktopWindowTarget
 	targetPutRoot                       = 7
+	visualPutCenterPoint                = 13
 	visualPutClip                       = 15
 	visualPutOpacity                    = 23
+	visualPutScale                      = 34
 	visualPutSize                       = 36
 	containerGetChildren                = 6
 	collectionInsertAtTop               = 9
@@ -174,6 +176,7 @@ type Glass struct {
 	dark   bool
 
 	target, root   obj
+	rootVisual     obj // IVisual of root: scale and opacity
 	backdrop       obj // ISpriteVisual of the blurred desktop
 	backdropVisual obj
 	shapes         obj // IVisual of the tint and edge
@@ -221,9 +224,8 @@ func Attach(hwnd uintptr, radius float32, dark bool) (g *Glass, err error) {
 		return nil, err
 	}
 	g.root = cv
-	rootVisual, _ := qi(cv, &iidIVisual)
-	defer release(rootVisual)
-	if err := call(g.target, targetPutRoot, uintptr(rootVisual)); err != nil {
+	g.rootVisual, _ = qi(cv, &iidIVisual)
+	if err := call(g.target, targetPutRoot, uintptr(g.rootVisual)); err != nil {
 		return nil, err
 	}
 	children, err := out(cv, containerGetChildren)
@@ -392,6 +394,16 @@ func (g *Glass) Sync() {
 	call(g.edgeGeom, roundedPutSize, vec2(w-1, h-1))
 	call(g.edgeGeom, roundedPutCornerRadius, vec2(rad-0.5, rad-0.5))
 	call(g.edgeShape, shapePutOffset, vec2(0.5, 0.5))
+	center := [3]float32{w / 2, h / 2, 0}
+	call(g.rootVisual, visualPutCenterPoint, uintptr(unsafe.Pointer(&center[0])))
+}
+
+// Set scales the glass about its center and fades it, for the window's
+// entrance and exit.
+func (g *Glass) Set(scale, opacity float32) {
+	v := [3]float32{scale, scale, 1}
+	call(g.rootVisual, visualPutScale, uintptr(unsafe.Pointer(&v[0])))
+	call(g.rootVisual, visualPutOpacity, uintptr(math.Float32bits(opacity)))
 }
 
 // Debugf logs when set, for tracing.

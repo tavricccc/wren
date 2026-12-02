@@ -38,18 +38,19 @@ type app struct {
 	index     *launcher.Index
 	usage     *launcher.Usage
 	indexedAt time.Time
+	pmo, lmo  *motion // the popup's and the launcher's comings and goings
 }
 
 func (a *app) togglePopup() {
-	if a.panel.IsVisible() {
-		a.panel.Hide()
-		return
-	}
-	a.pop.Reset()
-	a.pop.Data = a.data
-	a.place()
-	a.panel.Show()
-	a.panel.Focus()
+	a.pmo.toggle(func() {
+		a.lmo.hide()
+		a.pop.Reset()
+		a.pop.Data = a.data
+		if !a.panel.IsVisible() {
+			a.place()
+		}
+		a.pmo.show()
+	})
 }
 
 // place puts the popup above the tray icon, inside the work area of its
@@ -99,14 +100,14 @@ func (a *app) makePanel() {
 		DisableResize: true,
 		Content:       ui.View(a.pop.View),
 	})
-	a.pop.Close = a.panel.Hide
+	a.pop.Close = func() { a.pmo.hide() }
 	a.panel.OnClose(func(e *mygo.CloseEvent) {
 		if !a.quitting {
 			e.PreventDefault()
-			a.panel.Hide()
+			a.pmo.hide()
 		}
 	})
-	a.panel.OnBlur(a.panel.Hide)
+	a.panel.OnBlur(func() { a.pmo.hide() })
 }
 
 func (a *app) ready() {
@@ -147,6 +148,8 @@ func (a *app) ready() {
 	a.makeLauncher()
 	a.glass = glaze(a.panel, &a.pop.Look)
 	a.lglass = glaze(a.lwin, &a.lau.Look)
+	a.pmo = newMotion(a.panel, a.glass, &a.pop.Look, popup.Width)
+	a.lmo = newMotion(a.lwin, a.lglass, &a.lau.Look, popup.LauncherWidth)
 	if err := mygo.GlobalShortcut.Register("Alt+Space", a.toggleLauncher); err != nil {
 		log.Print("shortcut: ", err)
 	}
@@ -154,7 +157,7 @@ func (a *app) ready() {
 	mygo.App.OnWillQuit(func(*mygo.QuitEvent) { winkey.Stop() })
 	a.tray.OnClick(a.togglePopup)
 	a.tray.OnRightClick(func() {
-		a.panel.Hide()
+		a.pmo.hide()
 		a.tray.SetMenu(menu)
 		defer a.tray.SetMenu(nil)
 		a.tray.PopUpMenu()
@@ -167,10 +170,10 @@ func (a *app) ready() {
 	go monitor.Run(time.Second, stop, func(d *monitor.Data) {
 		mygo.RunOnMain(func() {
 			a.data = d
-			if a.panel.IsVisible() {
+			if a.pmo.visible() {
 				a.panel.Update(func() { a.pop.Data = d })
 			}
-			if a.lwin.IsVisible() {
+			if a.lmo.visible() {
 				a.lwin.Invalidate()
 			}
 		})

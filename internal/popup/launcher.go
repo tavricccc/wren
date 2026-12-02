@@ -88,6 +88,7 @@ func (l *Launcher) View(c *ui.Context) {
 	l.keys(c)
 
 	root := ui.Column(c).Background(pal.panel).Radius(Radius).Border(1, pal.edge).Font(sans).TextColor(pal.text).FontSize(13)
+	root.Opacity(1 - l.Dim)
 	root.Draw(func(_ *ui.Painter, r ui.Rect) {
 		if h := int(r.H + 0.5); h != l.height && l.Resize != nil {
 			l.height = h
@@ -118,7 +119,9 @@ func (l *Launcher) searchBar(c *ui.Context) {
 			Placeholder("搜尋").PlaceholderColor(pal.faint).AutoFocus()
 		_ = in
 	})
-	ui.Box(c).Height(1).Background(pal.cardBorder)
+	if len(l.rows) > 0 {
+		ui.Box(c).Height(1).Background(pal.cardBorder)
+	}
 }
 
 // keys handles arrows, Enter and Escape before the input sees them.

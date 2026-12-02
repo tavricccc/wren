@@ -125,6 +125,7 @@ type Look struct {
 	Accent  string
 	Glass   bool
 	OnTheme func(dark bool) // tells the glass the theme, as it changes
+	Dim     float32         // how faded the content is, 0 to 1, as it comes and goes
 	dark    int8            // last theme told: 0 none, 1 light, 2 dark
 }
 

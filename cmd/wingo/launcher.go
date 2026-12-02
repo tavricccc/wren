@@ -33,23 +33,18 @@ func (a *app) makeLauncher() {
 		DisableResize: true,
 		Content:       ui.View(a.lau.View),
 	})
-	a.lau.Hide = a.lwin.Hide
+	a.lau.Hide = func() { a.lmo.hide() }
 	a.lau.Post = func(fn func()) { mygo.RunOnMain(func() { a.lwin.Update(fn) }) }
 	a.lau.Resize = func(h int) {
-		mygo.RunOnMain(func() {
-			a.lwin.SetContentSize(popup.LauncherWidth, h)
-			if a.lglass != nil {
-				a.lglass.Sync()
-			}
-		})
+		mygo.RunOnMain(func() { a.lmo.resize(h) })
 	}
 	a.lwin.OnClose(func(e *mygo.CloseEvent) {
 		if !a.quitting {
 			e.PreventDefault()
-			a.lwin.Hide()
+			a.lmo.hide()
 		}
 	})
-	a.lwin.OnBlur(a.lwin.Hide)
+	a.lwin.OnBlur(func() { a.lmo.hide() })
 	go a.reindex()
 }
 
@@ -63,16 +58,10 @@ func (a *app) reindex() {
 	log.Printf("index: %d items in %v", a.index.Len(), time.Since(t).Round(time.Millisecond))
 }
 
-func (a *app) toggleLauncher() {
-	if a.lwin.IsVisible() {
-		a.lwin.Hide()
-		return
-	}
-	a.showLauncher("")
-}
+func (a *app) toggleLauncher() { a.lmo.toggle(func() { a.showLauncher("") }) }
 
 func (a *app) showLauncher(q string) {
-	a.panel.Hide()
+	a.pmo.hide()
 	a.lwin.Update(func() {
 		a.lau.Reset()
 		a.lau.Accent = a.pop.Accent
@@ -80,9 +69,10 @@ func (a *app) showLauncher(q string) {
 	})
 	pt := mygo.Screen.CursorScreenPoint()
 	area := mygo.Screen.DisplayNearestPoint(pt).WorkArea
-	a.lwin.SetPosition(area.X+(area.Width-popup.LauncherWidth)/2, area.Y+area.Height/5)
-	a.lwin.Show()
-	a.lwin.Focus()
+	if !a.lwin.IsVisible() {
+		a.lwin.SetPosition(area.X+(area.Width-popup.LauncherWidth)/2, area.Y+area.Height/5)
+	}
+	a.lmo.show()
 	if time.Since(a.indexedAt) > 5*time.Minute {
 		go a.reindex() // new apps since
 	}
