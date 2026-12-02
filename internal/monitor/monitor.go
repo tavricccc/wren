@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"wingo/internal/proc"
+	"wingo/internal/svc"
 	"wingo/internal/sys"
 )
 
@@ -14,6 +15,7 @@ type Data struct {
 	Procs *proc.Snapshot
 	Sys   sys.Stats
 	User  string
+	Svc   bool // wingo-svc answered
 }
 
 // Run samples every interval and calls emit with each result, until stop
@@ -22,6 +24,7 @@ func Run(interval time.Duration, stop <-chan struct{}, emit func(*Data)) {
 	ps := proc.NewSampler()
 	ss := sys.NewSampler()
 	defer ss.Close()
+	sc := svc.NewClient(interval)
 	t := time.NewTicker(interval)
 	defer t.Stop()
 	for {
@@ -33,7 +36,14 @@ func Run(interval time.Duration, stop <-chan struct{}, emit func(*Data)) {
 					p.GPU = g
 				}
 			}
-			emit(&Data{Procs: snap, Sys: st, User: ps.User()})
+			d := &Data{Procs: snap, Sys: st, User: ps.User()}
+			if r := sc.Latest(); r != nil {
+				d.Svc = true
+				if st.CPUTemp == 0 {
+					d.Sys.CPUTemp = r.CPUTemp
+				}
+			}
+			emit(d)
 		}
 		select {
 		case <-stop:
