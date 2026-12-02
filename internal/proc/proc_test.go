@@ -1,0 +1,77 @@
+package proc
+
+import (
+	"reflect"
+	"testing"
+)
+
+func TestSplitArgs(t *testing.T) {
+	got := SplitArgs(`"C:\Program Files\nodejs\node.exe" a\\b "x \"y\"" -p 3000`)
+	want := []string{`C:\Program Files\nodejs\node.exe`, `a\\b`, `x "y"`, `-p`, `3000`}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestShort(t *testing.T) {
+	cases := []struct{ exe, cmd, want string }{
+		{"node.exe", `"C:\Program Files\nodejs\node.exe" C:\w\node_modules\next\dist\bin\next dev --turbo`, "node · next dev"},
+		{"node.exe", `node C:\w\node_modules\vitest\vitest.mjs --watch`, "node · vitest"},
+		{"python.exe", `python -m http.server 8000`, "python · http.server"},
+		{"pwsh.exe", `pwsh.exe -NoProfile -Command "npm run dev"`, "pwsh · npm run dev"},
+		{"cmd.exe", `C:\WINDOWS\system32\cmd.exe /d /s /c "vite build"`, "cmd · vite build"},
+		{"chrome.exe", `chrome.exe --type=renderer`, "chrome"},
+		{"node.exe", `node C:/u/.claude/plugins/cache/codex-subagents/codex-subagents/0.3.1/dist/index.js`, "node · codex-subagents"},
+		{"bash.exe", `"C:\Program Files\Git\bin\bash.exe" -c "source /c/x.sh 2>/dev/null || true && export TEMP='C:\T' && { eval 'go test ./... && echo ok' } "`, "bash · go test ./..."},
+	}
+	for _, c := range cases {
+		p := &Process{Name: c.exe, Cmd: c.cmd}
+		if got := p.Short(); got != c.want {
+			t.Errorf("%s: got %q want %q", c.cmd, got, c.want)
+		}
+	}
+}
+
+func mk(pid, ppid uint32, created int64, name, cmd string) *Process {
+	p := &Process{PPID: ppid, Name: name, Cmd: cmd}
+	p.PID, p.Created = pid, created
+	return p
+}
+
+func TestGroupAgents(t *testing.T) {
+	list := []*Process{
+		mk(1, 0, 1, "T3 Code (Beta).exe", ""),
+		mk(2, 1, 2, "T3 Code (Beta).exe", "--type=renderer"), // helper: hidden
+		mk(3, 1, 3, "claude.exe", ""),
+		mk(4, 3, 4, "pwsh.exe", "pwsh -c npm run dev"),
+		mk(5, 4, 5, "conhost.exe", ""), // noise
+		mk(6, 4, 6, "node.exe", "node next dev"),
+		mk(7, 1, 7, "codex.exe", ""),
+		mk(8, 7, 8, "python.exe", "python -m http.server"),
+		mk(9, 999, 9, "node.exe", "node esbuild --watch"), // orphan
+		mk(10, 999, 10, "notepad.exe", ""),                // orphan, but not a dev tool
+		mk(11, 3, 2, "node.exe", "stale"),                 // created before parent → PID reuse
+	}
+	link(list)
+	if list[10].Parent != nil {
+		t.Fatal("reused PID linked to parent")
+	}
+	gs := GroupAgents(list, "")
+	var labels []string
+	for _, g := range gs {
+		labels = append(labels, g.Label())
+	}
+	want := []string{"claude · t3", "codex · t3", "orphans"}
+	if !reflect.DeepEqual(labels, want) {
+		t.Fatalf("groups %v", labels)
+	}
+	if n := len(gs[0].Procs); n != 2 { // pwsh, node
+		t.Fatalf("claude procs %d", n)
+	}
+	if n := len(gs[2].Procs); n != 2 { // node(9) and stale node(11)
+		t.Fatalf("orphans %d", n)
+	}
+	if c := list[5].Chain(); len(c) != 4 || c[0].PID != 1 {
+		t.Fatalf("chain %v", c)
+	}
+}
