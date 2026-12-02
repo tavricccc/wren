@@ -25,6 +25,7 @@ const (
 	Width, Height = 400, 660
 	armFor        = 2500 * time.Millisecond
 	maxRows       = 60
+	tabSlide      = 300 * time.Millisecond
 )
 
 // Popup is the popup's state. All fields are used on the main thread.
@@ -33,19 +34,22 @@ type Popup struct {
 	Close func()
 	Look
 
-	sel      proc.Key
-	hasSel   bool
-	armed    string
-	armedAt  time.Time
-	filter   string
-	view     int // index into views
-	sort     int // index into sorts
-	icons    map[string]*ui.Bitmap
-	loads    int // icons decoded this frame
-	pal      *palette
-	errMsg   string
-	errAt    time.Time
-	filterIn ui.Handle
+	sel     proc.Key
+	hasSel  bool
+	armed   string
+	armedAt time.Time
+	filter  string
+	view    int // index into views
+	sort    int // index into sorts
+	// the tab pill's slide, in tab widths
+	tabPos, tabFrom, tabTo float64
+	tabAt                  time.Time
+	icons                  map[string]*ui.Bitmap
+	loads                  int // icons decoded this frame
+	pal                    *palette
+	errMsg                 string
+	errAt                  time.Time
+	filterIn               ui.Handle
 }
 
 func New() *Popup { return &Popup{icons: map[string]*ui.Bitmap{}} }
@@ -445,13 +449,30 @@ func (p *Popup) tabs(c *ui.Context) {
 		ports += len(pr.Ports)
 	}
 	counts := []string{"", strconv.Itoa(n), strconv.Itoa(ports)}
-	ui.Row(c).Gap(4).Padding(4).Radius(99).Background(pal.card).Border(1, pal.cardBorder).Children(func() {
+	// the active pill is one shape sliding under the labels
+	target := float64(p.view)
+	if target != p.tabTo {
+		p.tabFrom, p.tabTo, p.tabAt = p.tabPos, target, time.Now()
+	}
+	k := min(1, float64(time.Since(p.tabAt))/float64(tabSlide))
+	p.tabPos = p.tabFrom + (p.tabTo-p.tabFrom)*EaseSpring(k)
+	if k < 1 {
+		c.Invalidate()
+	}
+	const pad, gap = 4, 4
+	bar := ui.Row(c).Gap(gap).Padding(pad).Radius(99).Background(pal.card).Border(1, pal.cardBorder)
+	if !p.hasSel {
+		pos := float32(p.tabPos)
+		bar.Draw(func(pt *ui.Painter, r ui.Rect) {
+			w := (r.W - 2*pad - gap*float32(len(views)-1)) / float32(len(views))
+			pt.Fill(ui.Rect{X: r.X + pad + pos*(w+gap), Y: r.Y + pad, W: w, H: r.H - 2*pad}, pal.rowSel, (r.H-2*pad)/2)
+		})
+	}
+	bar.Children(func() {
 		for i, name := range views {
 			pill := ui.Row(c.Key("view"+name)).Grow(1).Basis(0).Gap(6).Justify(ui.Center).AlignItems(ui.Center).Padding(6, 10).Radius(99).Cursor(ui.CursorPointer)
 			active := p.view == i && !p.hasSel
-			if active {
-				pill.Background(pal.rowSel)
-			} else if pill.Hovered() {
+			if !active && pill.Hovered() {
 				pill.Background(pal.row)
 			}
 			pill.Children(func() {
