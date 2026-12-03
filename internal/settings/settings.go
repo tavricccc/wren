@@ -7,6 +7,12 @@ import (
 	"path/filepath"
 )
 
+// ExtraDir is one client:path entry for TOKSCALE_EXTRA_DIRS.
+type ExtraDir struct {
+	Client string `json:"client"`
+	Path   string `json:"path"`
+}
+
 type Settings struct {
 	Accent string `json:"accent"`
 	// NoWinKey keeps the Start menu on a lone Win press.
@@ -24,6 +30,20 @@ type Settings struct {
 	NoHotkey bool `json:"noHotkey,omitempty"`
 	// Theme is "light", "dark", or "" to follow the system.
 	Theme string `json:"theme,omitempty"`
+
+	// Usage / Agent data preferences.
+	// AgentDirs maps agent spec id -> overridden directory path (empty = default).
+	AgentDirs map[string]string `json:"agentDirs,omitempty"`
+	// ExtraDirs lists extra client:path roots applied through TOKSCALE_EXTRA_DIRS.
+	ExtraDirs []ExtraDir `json:"extraDirs,omitempty"`
+	// ClaudeConfigDirs lists extra CLAUDE_CONFIG_DIR accounts.
+	ClaudeConfigDirs []string `json:"claudeConfigDirs,omitempty"`
+	// QuotaUsed renders quota bars as used % instead of remaining %.
+	QuotaUsed bool `json:"quotaUsed,omitempty"`
+	// PaceMode is "historical" (default), "linear", or "off".
+	PaceMode string `json:"paceMode,omitempty"`
+	// AntigravityRemote allows querying Antigravity quota via agy/Google when the IDE is closed.
+	AntigravityRemote bool `json:"antigravityRemote,omitempty"`
 }
 
 // DefaultHotkey opens the launcher unless the user chose another.
@@ -45,6 +65,9 @@ func Load() Settings {
 	}
 	if s.Hotkey == "" {
 		s.Hotkey = DefaultHotkey
+	}
+	if s.PaceMode == "" {
+		s.PaceMode = "historical"
 	}
 	return s
 }

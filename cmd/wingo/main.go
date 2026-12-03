@@ -9,6 +9,7 @@ import (
 	"image/png"
 	"log"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -19,6 +20,7 @@ import (
 	"wingo/internal/monitor"
 	"wingo/internal/popup"
 	"wingo/internal/settings"
+	"wingo/internal/usage"
 	"wingo/internal/winkey"
 )
 
@@ -28,30 +30,43 @@ type app struct {
 	pop   *popup.Popup
 	data  *monitor.Data
 
-	quitting bool
-	prefs    settings.Settings
+	usageSvc  *usage.Service
+	usageSnap *usage.Snapshot
+
+	quitting   bool
+	dialogOpen bool
+	prefs      settings.Settings
 
 	glass     *glass.Glass // under the popup, or nil
 	lglass    *glass.Glass // under the launcher, or nil
+	tglass    *glass.Glass // under the tray menu, or nil
 	lwin      *mygo.Window // the launcher, hidden while closed
 	lau       *popup.Launcher
+	trayWin   *mygo.Window // the custom glass tray right-click menu
+	trayMenu  *popup.TrayMenu
 	index     *launcher.Index
 	usage     *launcher.Usage
 	indexedAt time.Time
 	pmo, lmo  *motion // the popup's and the launcher's comings and goings
-	prefsWin  *mygo.Window
+	tmo       *motion // the tray menu's comings and goings
+}
+
+func (a *app) showPopup() {
+	a.tmo.hide()
+	a.lmo.hide()
+	a.panel.Update(func() {
+		a.pop.Reset()
+		a.pop.Data = a.data
+		a.pop.Usage = a.usageSnap
+	})
+	if !a.panel.IsVisible() {
+		a.place()
+	}
+	a.pmo.show()
 }
 
 func (a *app) togglePopup() {
-	a.pmo.toggle(func() {
-		a.lmo.hide()
-		a.pop.Reset()
-		a.pop.Data = a.data
-		if !a.panel.IsVisible() {
-			a.place()
-		}
-		a.pmo.show()
-	})
+	a.pmo.toggle(a.showPopup)
 }
 
 // place puts the popup above the tray icon, inside the work area of its
@@ -90,7 +105,51 @@ func (a *app) place() {
 	}
 }
 
+func (a *app) placeTrayMenu() {
+	const gap = 8
+	pt := mygo.Screen.CursorScreenPoint()
+	anchor := a.tray.Bounds()
+	area := mygo.Screen.DisplayNearestPoint(pt).WorkArea
+	w, h := popup.TrayMenuWidth, popup.TrayMenuHeight
+	x := pt.X - w/2
+	y := pt.Y - h - gap
+	if anchor.Width > 0 && anchor.Height > 0 {
+		if anchor.Y > area.Y+area.Height/2 {
+			y = anchor.Y - h - gap
+		} else {
+			y = anchor.Y + anchor.Height + gap
+		}
+	} else if y < area.Y+gap {
+		y = pt.Y + gap
+	}
+	x = max(area.X+gap, min(x, area.X+area.Width-w-gap))
+	y = max(area.Y+gap, min(y, area.Y+area.Height-h-gap))
+	a.trayWin.SetPosition(x-int(popup.TrayMenuPad[0]), y-int(popup.TrayMenuPad[1]))
+}
+
+func (a *app) showTrayMenu() {
+	a.pmo.hide()
+	a.lmo.hide()
+	a.trayWin.Update(func() {
+		a.trayMenu.Reset()
+		a.trayMenu.Accent = a.pop.Accent
+	})
+	a.placeTrayMenu()
+	a.tmo.show()
+}
+
 func (a *app) makePanel() {
+	a.pop.Host = a.makeSettingsHost()
+	a.pop.OnUsageScope = func(year string, clients []string) {
+		if a.usageSvc != nil {
+			a.usageSvc.SetScope(year, clients)
+		}
+	}
+	a.pop.OnUsageRefresh = func() {
+		if a.usageSvc != nil {
+			a.usageSvc.RefreshNow()
+		}
+	}
 	a.panel = mygo.NewWindow(mygo.WindowOptions{
 		Title:         "wingo",
 		Panel:         true,
@@ -110,7 +169,51 @@ func (a *app) makePanel() {
 			a.pmo.hide()
 		}
 	})
-	a.panel.OnBlur(func() { a.pmo.hide() })
+	a.panel.OnBlur(func() {
+		if !a.dialogOpen {
+			a.pmo.hide()
+		}
+	})
+}
+
+func (a *app) makeTrayMenu() {
+	a.trayMenu = popup.NewTrayMenu()
+	a.trayMenu.Accent = a.pop.Accent
+	a.trayMenu.Close = func() { a.tmo.hide() }
+	a.trayMenu.OnMonitor = func() { a.showPopup() }
+	a.trayMenu.OnLauncher = func() { a.showLauncher("") }
+	a.trayMenu.OnSettings = func() { a.showSettings() }
+	a.trayMenu.OnQuit = func() { mygo.App.Quit() }
+	a.trayMenu.HotkeyHint = func() string {
+		if !a.prefs.NoHotkey && a.prefs.Hotkey != "" {
+			return strings.ReplaceAll(a.prefs.Hotkey, "+", " + ")
+		}
+		if !a.prefs.NoWinKey {
+			return "Win"
+		}
+		return ""
+	}
+	tpX := int(popup.TrayMenuPad[0] + popup.TrayMenuPad[2])
+	tpY := int(popup.TrayMenuPad[1] + popup.TrayMenuPad[3])
+	a.trayWin = mygo.NewWindow(mygo.WindowOptions{
+		Title:         "wingo menu",
+		Panel:         true,
+		Hidden:        true,
+		Frameless:     true,
+		Transparent:   true,
+		DisableShadow: true,
+		Width:         popup.TrayMenuWidth + tpX,
+		Height:        popup.TrayMenuHeight + tpY,
+		DisableResize: true,
+		Content:       ui.View(a.trayMenu.View),
+	})
+	a.trayWin.OnClose(func(e *mygo.CloseEvent) {
+		if !a.quitting {
+			e.PreventDefault()
+			a.tmo.hide()
+		}
+	})
+	a.trayWin.OnBlur(func() { a.tmo.hide() })
 }
 
 func (a *app) ready() {
@@ -120,31 +223,40 @@ func (a *app) ready() {
 	if err != nil {
 		log.Fatal("tray: ", err)
 	}
-	menu := func() *mygo.Menu {
-		return mygo.NewMenu([]*mygo.MenuItem{
-			{Label: "開啟監控", Click: func(*mygo.MenuItem, *mygo.Window) { a.togglePopup() }},
-			{Label: "開啟啟動器", Accelerator: map[bool]string{false: a.prefs.Hotkey}[a.prefs.NoHotkey], Click: func(*mygo.MenuItem, *mygo.Window) { a.showLauncher("") }},
-			{Label: "設定…", Click: func(*mygo.MenuItem, *mygo.Window) { a.showPrefs() }},
-			mygo.Separator(),
-			{Label: "結束 wingo", Role: mygo.RoleQuit},
-		})
-	}
 	a.makePanel()
 	a.makeLauncher()
+	a.makeTrayMenu()
 	a.glass = glaze(a.panel, &a.pop.Look)
 	a.lglass = glaze(a.lwin, &a.lau.Look)
+	a.tglass = glazeWith(a.trayWin, &a.trayMenu.Look, popup.TrayMenuRadius, popup.TrayMenuPad)
 	a.pmo = newMotion(a.panel, a.glass, &a.pop.Look, popup.Width)
 	a.lmo = newMotion(a.lwin, a.lglass, &a.lau.Look, popup.LauncherWidth)
-	a.makePrefs()
-	a.registerHotkey()
-	a.setWinKey()
+	a.tmo = newMotion(a.trayWin, a.tglass, &a.trayMenu.Look, popup.TrayMenuWidth)
+
+	// Start Syrtis usage engine background service (env vars applied before first FFI call).
+	a.usageSvc = usage.NewService(a.dataConfig(), func(snap *usage.Snapshot) {
+		mygo.RunOnMain(func() {
+			a.usageSnap = snap
+			if a.pmo.visible() {
+				a.panel.Update(func() { a.pop.Usage = snap })
+			}
+		})
+	})
+	a.usageSnap = a.usageSvc.Snapshot()
+	a.pop.Usage = a.usageSnap
+	a.pmo.onShow = func() { a.usageSvc.SetVisible(true) }
+	a.pmo.onHide = func() { a.usageSvc.SetVisible(false) }
+	a.usageSvc.Start()
+	mygo.App.OnWillQuit(func(*mygo.QuitEvent) { a.usageSvc.Stop() })
+
+	if os.Getenv("WINGO_SHOT") == "" {
+		a.registerHotkey()
+		a.setWinKey()
+	}
 	mygo.App.OnWillQuit(func(*mygo.QuitEvent) { winkey.Stop() })
 	a.tray.OnClick(a.togglePopup)
 	a.tray.OnRightClick(func() {
-		a.pmo.hide()
-		a.tray.SetMenu(menu())
-		defer a.tray.SetMenu(nil)
-		a.tray.PopUpMenu()
+		a.tmo.toggle(a.showTrayMenu)
 	})
 	mygo.App.OnWillQuit(func(*mygo.QuitEvent) { a.tray.Destroy() })
 	a.maybeShot()
@@ -200,7 +312,7 @@ func trayIcon() []byte {
 }
 
 func main() {
-	if !mygo.App.RequestSingleInstanceLock() {
+	if os.Getenv("WINGO_SHOT") == "" && !mygo.App.RequestSingleInstanceLock() {
 		return
 	}
 	a := &app{pop: popup.New(), prefs: settings.Load()}
@@ -210,7 +322,11 @@ func main() {
 	if a.prefs.NoHotkey && a.prefs.NoWinKey {
 		a.prefs.NoWinKey = false // keep a way to open the launcher
 	}
-	mygo.Theme.SetSource(mygo.ThemeSource(a.prefs.Theme))
+	theme := a.prefs.Theme
+	if v := os.Getenv("WINGO_THEME"); v != "" {
+		theme = v
+	}
+	mygo.Theme.SetSource(mygo.ThemeSource(theme))
 	if v := os.Getenv("WINGO_ACCENT"); v != "" {
 		a.pop.Accent = v
 	}

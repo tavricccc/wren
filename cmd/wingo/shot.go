@@ -9,28 +9,39 @@ import (
 	"github.com/egoist/mygo"
 )
 
-// With WINGO_SHOT=<file.png>, wingo opens the popup, saves a capture of it
-// and quits: for checking the layout without clicking.
+// With WINGO_SHOT=<file.png>, wingo opens the popup (or launcher / tray menu),
+// saves a capture of it and quits: for checking the layout without clicking.
 func (a *app) maybeShot() {
 	out := os.Getenv("WINGO_SHOT")
 	if out == "" {
 		return
 	}
 	go func() {
-		time.Sleep(2500 * time.Millisecond)
+		time.Sleep(time.Duration(envInt("WINGO_SHOT_INIT", 2500)) * time.Millisecond)
 		win := a.panel
-		q, launch := os.LookupEnv("WINGO_LAUNCH") // the launcher, with this query
+		q, launch := os.LookupEnv("WINGO_LAUNCH")
+		trayMenu := os.Getenv("WINGO_TRAY_MENU") != ""
+		openSettings := os.Getenv("WINGO_SETTINGS") != ""
 		mygo.RunOnMain(func() {
-			if launch {
+			switch {
+			case launch:
 				win = a.lwin
 				a.showLauncher(q)
-				return
+			case trayMenu:
+				win = a.trayWin
+				a.showTrayMenu()
+			case openSettings:
+				a.showSettings()
+			default:
+				a.togglePopup()
+				a.pop.SetView(envInt("WINGO_VIEW", 1) - 1)
+				a.pop.SetSort(envInt("WINGO_SORT", 1) - 1)
+				if lens := envInt("WINGO_USAGE_LENS", 0); lens > 0 {
+					a.pop.SetUsageLens(lens - 1)
+				}
 			}
-			a.togglePopup()
-			a.pop.SetView(envInt("WINGO_VIEW", 1) - 1)
-			a.pop.SetSort(envInt("WINGO_SORT", 1) - 1)
 		})
-		time.Sleep(time.Duration(envInt("WINGO_SHOT_WAIT", 1500)) * time.Millisecond)
+		time.Sleep(time.Duration(envInt("WINGO_SHOT_WAIT", 1800)) * time.Millisecond)
 		mygo.RunOnMain(func() {
 			png, err := win.CapturePage()
 			if err != nil {

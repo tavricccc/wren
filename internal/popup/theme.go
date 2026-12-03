@@ -61,7 +61,7 @@ type palette struct {
 	text, muted, faint                         ui.Color
 	track                                      ui.Color
 	accent, accentBg                           ui.Color
-	warn, hot                                  ui.Color // load and heat
+	warn, hot, ok                              ui.Color // load, heat and healthy/live
 	danger, dangerBg, dangerSolid              ui.Color
 	code                                       ui.Color
 }
@@ -83,7 +83,7 @@ func paletteFor(dark, material bool, accent string) *palette {
 			faint:      ui.RGBA(238, 241, 247, 0.32),
 			track:      ui.RGBA(255, 255, 255, 0.10),
 			accent:     acc, accentBg: acc.Alpha(0.16),
-			warn: ui.Hex("#ffc266"), hot: ui.Hex("#ff7a7a"),
+			warn: ui.Hex("#ffc266"), hot: ui.Hex("#ff7a7a"), ok: ui.Hex("#4ade80"),
 			danger: ui.Hex("#ff9a9a"), dangerBg: ui.RGBA(255, 90, 90, 0.16), dangerSolid: ui.Hex("#e5484d"),
 			code: ui.RGBA(0, 0, 0, 0.22),
 		}
@@ -106,7 +106,7 @@ func paletteFor(dark, material bool, accent string) *palette {
 		faint:      ui.RGBA(24, 26, 32, 0.35),
 		track:      ui.RGBA(0, 0, 0, 0.08),
 		accent:     acc, accentBg: acc.Alpha(0.12),
-		warn: ui.Hex("#d98a00"), hot: ui.Hex("#d93636"),
+		warn: ui.Hex("#d98a00"), hot: ui.Hex("#d93636"), ok: ui.Hex("#16a34a"),
 		danger: ui.Hex("#d23b3b"), dangerBg: ui.RGBA(220, 50, 50, 0.10), dangerSolid: ui.Hex("#e5484d"),
 		code: ui.RGBA(0, 0, 0, 0.05),
 	}
@@ -136,6 +136,7 @@ func (p *palette) cpuTemp(c float64) ui.Color    { return p.ramp(c, 65, 80, 89) 
 func (p *palette) gpuTemp(c float64) ui.Color    { return p.ramp(c, 70, 85, 95) }
 func (p *palette) procLoad(pct float64) ui.Color { return p.ramp(pct, 15, 40, 80) }
 func (p *palette) fill(pct float64) ui.Color     { return p.ramp(pct, 80, 90, 97) }
+func (p *palette) quotaLeft(rem float64) ui.Color { return p.ramp(100-rem, 60, 82, 92) }
 
 // Look is what the windows share of their drawing: the accent, and
 // whether glass under the window draws the panel and its edge.

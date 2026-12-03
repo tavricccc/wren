@@ -19,6 +19,7 @@ import (
 	"wingo/internal/monitor"
 	"wingo/internal/proc"
 	"wingo/internal/sys"
+	"wingo/internal/usage"
 )
 
 const (
@@ -30,8 +31,12 @@ const (
 
 // Popup is the popup's state. All fields are used on the main thread.
 type Popup struct {
-	Data  *monitor.Data
-	Close func()
+	Data           *monitor.Data
+	Usage          *usage.Snapshot
+	Host           *SettingsHost
+	Close          func()
+	OnUsageScope   func(year string, clients []string)
+	OnUsageRefresh func()
 	Look
 
 	sel     proc.Key
@@ -44,19 +49,40 @@ type Popup struct {
 	// the tab pill's slide, in tab widths
 	tabPos, tabFrom, tabTo float64
 	tabAt                  time.Time
-	icons                  map[string]*ui.Bitmap
-	loads                  int // icons decoded this frame
-	pal                    *palette
-	errMsg                 string
-	errAt                  time.Time
-	filterIn               ui.Handle
+	// main <-> settings page slide, 0 = main, 1 = settings
+	inSettings                   bool
+	slidePos, slideFrom, slideTo float64
+	slideAt                      time.Time
+	set                          settingsState
+	uui                          usageUIState
+	icons                        map[string]*ui.Bitmap
+	agentIcons                   *agentIconCache
+	loads                        int // icons decoded this frame
+	pal                          *palette
+	errMsg                       string
+	errAt                        time.Time
+	filterIn                     ui.Handle
 }
 
-func New() *Popup { return &Popup{icons: map[string]*ui.Bitmap{}} }
+func New() *Popup { return &Popup{icons: map[string]*ui.Bitmap{}, agentIcons: newAgentIconCache()} }
 
 // Reset clears transient state as the popup opens.
 func (p *Popup) Reset() {
 	p.hasSel, p.armed, p.filter, p.errMsg = false, "", "", ""
+	if p.set.recording {
+		p.stopRecordingHotkey()
+	}
+	p.inSettings = false
+	p.slidePos, p.slideFrom, p.slideTo = 0, 0, 0
+}
+
+// ResetToSettings opens the popup straight on the settings page (no stale flash).
+func (p *Popup) ResetToSettings() {
+	p.Reset()
+	p.initSettingsState()
+	p.syncDirDrafts()
+	p.inSettings = true
+	p.slidePos, p.slideFrom, p.slideTo = 1, 1, 1
 }
 
 func (p *Popup) View(c *ui.Context) {
@@ -65,8 +91,29 @@ func (p *Popup) View(c *ui.Context) {
 	pal := p.pal
 	win := c.Root().Background(ui.Transparent).Padding(Pad[1], Pad[2], Pad[3], Pad[0]) // the shadow's room
 
+	if c.Shortcut(ui.Ctrl, ui.KeyComma) {
+		if p.inSettings {
+			p.CloseSettings()
+		} else {
+			p.OpenSettings()
+		}
+	}
+	if !p.inSettings {
+		for i, k := range []ui.Key{ui.Key1, ui.Key2, ui.Key3, ui.Key4} {
+			if c.Shortcut(ui.Ctrl, k) && i < len(views) {
+				p.view, p.hasSel = i, false
+			}
+		}
+		if p.view == 1 && c.Shortcut(ui.Ctrl, ui.KeyR) && p.OnUsageRefresh != nil {
+			p.OnUsageRefresh()
+		}
+	}
 	if c.Shortcut(0, ui.KeyEscape) {
 		switch {
+		case p.set.recording:
+			p.stopRecordingHotkey()
+		case p.inSettings:
+			p.CloseSettings()
 		case p.hasSel:
 			p.hasSel = false
 		case p.filter != "":
@@ -78,36 +125,71 @@ func (p *Popup) View(c *ui.Context) {
 		}
 	}
 
-	root := ui.Column(c).Fill().Padding(8).Gap(8).Background(pal.panel).Radius(Radius).Border(1, pal.edge).Font(sans).TextColor(pal.text).FontSize(12)
+	targetSlide := 0.0
+	if p.inSettings {
+		targetSlide = 1.0
+	}
+	if targetSlide != p.slideTo {
+		p.slideFrom, p.slideTo, p.slideAt = p.slidePos, targetSlide, time.Now()
+	}
+	sk := min(1, float64(time.Since(p.slideAt))/float64(tabSlide))
+	p.slidePos = p.slideFrom + (p.slideTo-p.slideFrom)*EaseSpring(sk)
+	if sk < 1 {
+		c.Invalidate()
+	}
+
+	root := ui.Box(c).Fill().Background(pal.panel).Radius(Radius).Border(1, pal.edge).Clip().Font(sans).TextColor(pal.text).FontSize(12)
 	root.Opacity(1 - p.Dim)
 	// a click on the shadow is a click outside
 	if win.Clicked() && !root.Hovered() && p.Close != nil {
 		p.Close()
 	}
 	root.Children(func() {
-		if p.Data == nil {
-			ui.Text(c, "…").TextColor(pal.muted).Padding(16)
+		if sk >= 1 {
+			if p.inSettings {
+				ui.Column(c).Fill().Padding(8).Gap(8).Children(func() { p.settingsPage(c) })
+			} else {
+				ui.Column(c).Fill().Padding(8).Gap(8).Children(func() { p.mainPage(c) })
+			}
 			return
 		}
-		p.tabs(c)
-		if p.hasSel {
-			if pr := p.selected(); pr != nil {
-				p.card(c, 1).Children(func() { p.details(c, pr) })
-				p.filterBar(c)
-				return
-			}
-			p.hasSel = false
-		}
-		switch p.view {
-		case 0:
-			p.monitorCard(c)
-		case 1:
-			p.agentsCard(c)
-		case 2:
-			p.card(c, 1).Children(func() { p.ports(c) })
-		}
-		p.filterBar(c)
+		dxMain := -float32(p.slidePos) * Width
+		dxSet := float32(1-p.slidePos) * Width
+		ui.Column(c.Key("slideMain")).Absolute().Top(0).Left(0).Right(0).Bottom(0).Padding(8).Gap(8).Translate(dxMain, 0).Children(func() {
+			p.mainPage(c)
+		})
+		ui.Column(c.Key("slideSet")).Absolute().Top(0).Left(0).Right(0).Bottom(0).Padding(8).Gap(8).Translate(dxSet, 0).Children(func() {
+			p.settingsPage(c)
+		})
 	})
+}
+
+func (p *Popup) mainPage(c *ui.Context) {
+	pal := p.pal
+	if p.Data == nil && p.view != 1 {
+		ui.Text(c, "…").TextColor(pal.muted).Padding(16)
+		return
+	}
+	p.tabs(c)
+	if p.hasSel && p.Data != nil {
+		if pr := p.selected(); pr != nil {
+			p.card(c, 1).Children(func() { p.details(c, pr) })
+			p.filterBar(c)
+			return
+		}
+		p.hasSel = false
+	}
+	switch p.view {
+	case 0:
+		p.monitorCard(c)
+	case 1:
+		p.usageCard(c)
+	case 2:
+		p.agentsCard(c)
+	case 3:
+		p.card(c, 1).Children(func() { p.ports(c) })
+	}
+	p.filterBar(c)
 }
 
 // card is the common box of every card.
@@ -439,19 +521,24 @@ func (p *Popup) drive(c *ui.Context, d sys.Drive) {
 	})
 }
 
-var views = []string{"Monitor", "Agents", "Ports"}
+var views = []string{"Monitor", "用量", "Agents", "Ports"}
 
-// tabs are the three pills at the top.
+// tabs are the four pills at the top.
 func (p *Popup) tabs(c *ui.Context) {
 	pal := p.pal
 	n, ports := 0, 0
-	for _, g := range p.Data.Procs.Groups {
-		n += len(g.Procs)
+	if p.Data != nil {
+		for _, g := range p.Data.Procs.Groups {
+			n += len(g.Procs)
+		}
+		for _, pr := range p.Data.Procs.List {
+			ports += len(pr.Ports)
+		}
 	}
-	for _, pr := range p.Data.Procs.List {
-		ports += len(pr.Ports)
+	counts := []string{"", "", strconv.Itoa(n), strconv.Itoa(ports)}
+	if p.Data == nil {
+		counts[2], counts[3] = "", ""
 	}
-	counts := []string{"", strconv.Itoa(n), strconv.Itoa(ports)}
 	// the active pill is one shape sliding under the labels
 	target := float64(p.view)
 	if target != p.tabTo {
@@ -462,7 +549,7 @@ func (p *Popup) tabs(c *ui.Context) {
 	if k < 1 {
 		c.Invalidate()
 	}
-	const pad, gap = 4, 4
+	const pad, gap = 4, 3
 	bar := ui.Row(c).Gap(gap).Padding(pad).Radius(99).Background(pal.card).Border(1, pal.cardBorder)
 	if !p.hasSel {
 		pos := float32(p.tabPos)
@@ -473,18 +560,18 @@ func (p *Popup) tabs(c *ui.Context) {
 	}
 	bar.Children(func() {
 		for i, name := range views {
-			pill := ui.Row(c.Key("view"+name)).Grow(1).Basis(0).Gap(6).Justify(ui.Center).AlignItems(ui.Center).Padding(6, 10).Radius(99).Cursor(ui.CursorPointer)
+			pill := ui.Row(c.Key("view"+name)).Grow(1).Basis(0).Gap(4).Justify(ui.Center).AlignItems(ui.Center).Padding(6, 4).Radius(99).Cursor(ui.CursorPointer)
 			active := p.view == i && !p.hasSel
 			if !active && pill.Hovered() {
 				pill.Background(pal.row)
 			}
 			pill.Children(func() {
-				t := ui.Text(c, name).FontSize(13).FontWeight(500)
+				t := ui.Text(c, name).FontSize(12.5).FontWeight(500).SingleLine()
 				if !active {
 					t.TextColor(pal.muted)
 				}
 				if counts[i] != "" {
-					ui.Text(c, counts[i]).Font(mono).FontSize(11).TextColor(pal.muted)
+					ui.Text(c, counts[i]).Font(mono).FontSize(10.5).TextColor(pal.muted).SingleLine()
 				}
 			})
 			if pill.Clicked() {
@@ -514,16 +601,37 @@ const procH = 300
 
 func (p *Popup) filterBar(c *ui.Context) {
 	pal := p.pal
-	ui.Row(c).Gap(10).Padding(8, 14).Radius(16).Background(pal.card).Border(1, pal.cardBorder).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, "⌕").TextColor(pal.muted).FontSize(14)
-		in := ui.TextInputBase(c.Key("filter"), &p.filter).Bind(&p.filterIn).Grow(1).FontSize(13).
-			Placeholder("過濾 process、指令、port…").Label("過濾")
-		_ = in
-		if p.errMsg != "" && time.Since(p.errAt) < 5*time.Second {
-			ui.Text(c, p.errMsg).FontSize(11).TextColor(pal.danger).SingleLine().MaxWidth(360)
-			c.After(5 * time.Second)
+	placeholder := "過濾 process、指令、port…"
+	if p.view == 1 {
+		placeholder = "過濾模型、子 Agent、日期…"
+	}
+	ui.Row(c).Gap(6).AlignItems(ui.Stretch).Children(func() {
+		ui.Row(c).Grow(1).Basis(0).MinWidth(0).Gap(8).Padding(7, 12).Radius(16).Background(pal.card).Border(1, pal.cardBorder).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, "⌕").TextColor(pal.muted).FontSize(14)
+			in := ui.TextInputBase(c.Key("filter"), &p.filter).Bind(&p.filterIn).Grow(1).FontSize(12.5).
+				Placeholder(placeholder).Label("過濾")
+			_ = in
+			if p.errMsg != "" && time.Since(p.errAt) < 5*time.Second {
+				ui.Text(c, p.errMsg).FontSize(11).TextColor(pal.danger).SingleLine().MaxWidth(220)
+				c.After(5 * time.Second)
+			} else if p.filter != "" {
+				clr := ui.Text(c.Key("clrFilter"), "Esc").Font(mono).FontSize(10.5).TextColor(pal.muted).Background(pal.chip).Radius(6).Padding(1, 6).Cursor(ui.CursorPointer)
+				if clr.Clicked() {
+					p.filter = ""
+				}
+			}
+		})
+
+		gear := ui.Box(c.Key("openSettings")).Size(36, 36).Radius(16).Background(pal.card).Border(1, pal.cardBorder).Center().Cursor(ui.CursorPointer).Tooltip("設定 (Ctrl+,)")
+		if gear.Hovered() {
+			gear.Background(pal.rowSel)
 		}
-		ui.Text(c, "Esc").Font(mono).FontSize(11).TextColor(pal.muted).Background(pal.chip).Radius(6).Padding(1, 6)
+		gear.Children(func() {
+			ui.Icon(c, svgGear).Size(16, 16).TextColor(pal.muted)
+		})
+		if gear.Clicked() {
+			p.OpenSettings()
+		}
 	})
 }
 
@@ -535,8 +643,11 @@ func openFolder(dir string) {
 	_ = exec.Command("explorer.exe", filepath.Clean(dir)).Start()
 }
 
-// SetView picks the tab: 0 monitor, 1 agents, 2 ports.
-func (p *Popup) SetView(view int) { p.view = view }
+// SetView picks the tab: 0 monitor, 1 usage, 2 agents, 3 ports.
+func (p *Popup) SetView(view int) {
+	p.view = max(0, min(view, len(views)-1))
+	p.tabPos, p.tabFrom, p.tabTo = float64(p.view), float64(p.view), float64(p.view)
+}
 
 // SetSort picks the process list's order, an index into sorts.
 func (p *Popup) SetSort(i int) { p.sort = max(0, min(i, len(sorts)-1)) }

@@ -2,3 +2,6 @@ bin/
 dist/
 *.exe
 .codex-runs/
+resources/windows/tb_core_ffi.dll
+resources/windows/third_party/
+

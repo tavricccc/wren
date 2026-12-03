@@ -62,6 +62,7 @@ func (a *app) toggleLauncher() { a.lmo.toggle(func() { a.showLauncher("") }) }
 
 func (a *app) showLauncher(q string) {
 	a.pmo.hide()
+	a.tmo.hide()
 	a.lwin.Update(func() {
 		a.lau.Reset()
 		a.lau.Accent = a.pop.Accent

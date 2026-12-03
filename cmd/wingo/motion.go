@@ -15,9 +15,11 @@ import (
 // and leaves shrinking and fading over 120 ms; its height follows a
 // critically damped spring, which keeps its speed when the target moves.
 type motion struct {
-	win  *mygo.Window
-	g    *glass.Glass // nil: the content fades alone
-	look *popup.Look
+	win    *mygo.Window
+	g      *glass.Glass // nil: the content fades alone
+	look   *popup.Look
+	onShow func()
+	onHide func()
 
 	shown          bool
 	scale, opacity float64
@@ -66,7 +68,11 @@ func (m *motion) show() {
 		m.win.Show()
 	}
 	m.win.Focus()
+	wasShown := m.shown
 	m.shown = true
+	if !wasShown && m.onShow != nil {
+		m.onShow()
+	}
 	m.begin()
 }
 
@@ -75,6 +81,9 @@ func (m *motion) hide() {
 		return
 	}
 	m.shown = false
+	if m.onHide != nil {
+		m.onHide()
+	}
 	m.begin()
 }
 
