@@ -1,9 +1,9 @@
 # Builds wingo and its installer into dist: the Syrtis usage core DLL and the
 # sensor service first (as resources of the app under resources\windows), then
-# the app with mygo. Installs over the installed version and starts it, unless
-# -NoInstall. Other arguments go to mygo build.
+# the app and NSIS installer with mygo. Pass -Install to also install over the
+# installed version and start it. Other arguments go to mygo build.
 param(
-    [switch]$NoInstall,
+    [switch]$Install,
     [Parameter(ValueFromRemainingArguments)]$Rest
 )
 $ErrorActionPreference = 'Stop'
@@ -54,10 +54,12 @@ if ($LASTEXITCODE) { exit $LASTEXITCODE }
 # 3. Main app & installer
 go tool mygo build @Rest
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
-if ($NoInstall) { exit 0 }
 
 $setup = Get-ChildItem dist\windows-amd64\wingo-setup-*.exe | Sort-Object LastWriteTime | Select-Object -Last 1
 if (-not $setup) { throw 'no installer in dist\windows-amd64' }
+Write-Host "built installer: $($setup.FullName)"
+if (-not $Install) { exit 0 }
+
 # the installer cannot replace a running wingo
 Get-Process wingo -ErrorAction SilentlyContinue | Stop-Process -Force
 Get-Process wingo -ErrorAction SilentlyContinue | Wait-Process -Timeout 10
