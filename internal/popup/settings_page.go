@@ -324,13 +324,32 @@ func (p *Popup) settingsPage(c *ui.Context) {
 			for _, spec := range usage.AgentDirSpecs {
 				p.agentDirRow(c, spec, dataCfg)
 			}
-			p.settingRow(c, "Antigravity 未開啟時讀取額度", func() {
+		})
+
+		// Card: quota sources beyond the defaults
+		p.settingsSection(c, "額度來源", func() {
+			p.settingRow(c, "Cursor", func() {
+				on := prefs.CursorQuota
+				if ui.Switch(c.Key("curQSw"), &on).Changed() {
+					prefs.CursorQuota = on
+					p.commitAgentData("已更新額度設定")
+				}
+			})
+			p.settingRow(c, "Antigravity：讀取執行中的 IDE", func() {
+				on := prefs.AntigravityIDE
+				if ui.Switch(c.Key("agIdeSw"), &on).Changed() {
+					prefs.AntigravityIDE = on
+					p.commitAgentData("已更新額度設定")
+				}
+			})
+			p.settingRow(c, "Antigravity：OAuth 直連 Google", func() {
 				on := prefs.AntigravityRemote
 				if ui.Switch(c.Key("agRemSw"), &on).Changed() {
 					prefs.AntigravityRemote = on
 					p.commitAgentData("已更新額度設定")
 				}
 			})
+			ui.Text(c, "Antigravity 預設只用 agy CLI 查詢；另外兩條路線使用內部介面，Google 條款寫明可能導致帳號停權。").FontSize(11).TextColor(pal.muted)
 		})
 
 		// Card 4: Extra scan directories (TOKSCALE_EXTRA_DIRS)
@@ -629,7 +648,10 @@ func (p *Popup) currentDataConfig() usage.DataConfig {
 	return usage.DataConfig{
 		AgentDirs:       pr.AgentDirs,
 		ExtraDirs:       extra,
-		ClaudeConfigDir: pr.ClaudeConfigDirs,
+		ClaudeConfigDir:   pr.ClaudeConfigDirs,
+		AntigravityRemote: pr.AntigravityRemote,
+		AntigravityIDE:    pr.AntigravityIDE,
+		CursorQuota:       pr.CursorQuota,
 	}
 }
 

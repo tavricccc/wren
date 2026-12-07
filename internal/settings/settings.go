@@ -44,8 +44,13 @@ type Settings struct {
 	QuotaUsed bool `json:"quotaUsed,omitempty"`
 	// PaceMode is "historical" (default), "linear", or "off".
 	PaceMode string `json:"paceMode,omitempty"`
-	// AntigravityRemote allows querying Antigravity quota via agy/Google when the IDE is closed.
+	// AntigravityRemote allows the Antigravity quota's OAuth routes (Google's
+	// internal Code Assist API). The agy CLI route needs no switch.
 	AntigravityRemote bool `json:"antigravityRemote,omitempty"`
+	// AntigravityIDE asks the running Antigravity IDE's local RPC before agy.
+	AntigravityIDE bool `json:"antigravityIDE,omitempty"`
+	// CursorQuota shows Cursor plan usage read from the Cursor app's login.
+	CursorQuota bool `json:"cursorQuota,omitempty"`
 }
 
 // DefaultHotkey opens the launcher unless the user chose another.

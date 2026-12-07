@@ -1,6 +1,7 @@
 package usage
 
 import (
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -41,10 +42,12 @@ type ExtraDir struct {
 
 // DataConfig holds user-configured agent paths applied to the Syrtis engine.
 type DataConfig struct {
-	AgentDirs         map[string]string `json:"agentDirs,omitempty"`        // spec.ID -> override path
-	ExtraDirs         []ExtraDir        `json:"extraDirs,omitempty"`        // -> TOKSCALE_EXTRA_DIRS
-	ClaudeConfigDir   []string          `json:"claudeConfigDirs,omitempty"` // -> tb_set_claude_config_dirs + extra scan paths
-	AntigravityRemote bool              `json:"antigravityRemote,omitempty"`
+	AgentDirs         map[string]string `json:"agentDirs,omitempty"`         // spec.ID -> override path
+	ExtraDirs         []ExtraDir        `json:"extraDirs,omitempty"`         // -> TOKSCALE_EXTRA_DIRS
+	ClaudeConfigDir   []string          `json:"claudeConfigDirs,omitempty"`  // -> tb_set_claude_config_dirs + extra scan paths
+	AntigravityRemote bool              `json:"antigravityRemote,omitempty"` // Tier 2: OAuth routes
+	AntigravityIDE    bool              `json:"antigravityIDE,omitempty"`    // Tier 1: running IDE RPC
+	CursorQuota       bool              `json:"cursorQuota,omitempty"`       // Cursor quota provider
 }
 
 // DefaultAgentDir returns the detected default path for spec.
@@ -142,7 +145,15 @@ func PushRoots(cfg DataConfig) error {
 	if !Available() {
 		return ErrUnavailable
 	}
-	_ = SetAntigravityRemoteFallback(cfg.AntigravityRemote)
+	if err := SetAntigravityRemoteFallback(cfg.AntigravityRemote); err != nil {
+		log.Printf("usage: antigravity oauth switch: %v", err)
+	}
+	if err := SetAntigravityLocalIDE(cfg.AntigravityIDE); err != nil {
+		log.Printf("usage: antigravity ide switch: %v", err)
+	}
+	if err := SetCursorQuota(cfg.CursorQuota); err != nil {
+		log.Printf("usage: cursor quota switch: %v", err)
+	}
 	dirs := make([]string, 0, len(cfg.ClaudeConfigDir))
 	for _, d := range cfg.ClaudeConfigDir {
 		if d = strings.TrimSpace(d); d != "" {
