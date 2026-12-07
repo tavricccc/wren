@@ -275,15 +275,15 @@ func (p *Popup) usageLensBar(c *ui.Context) {
 		c.Invalidate()
 	}
 	const pad, gap = 3, 2
-	bar := ui.Row(c.Key("ulensbar")).Gap(gap).Padding(pad).Radius(99).Background(pal.card).Border(1, pal.cardBorder)
+	bar := ui.Row(c.Key("ulensbar")).Gap(gap).Padding(pad).Radius(cardRadius).Background(pal.card).Border(1, pal.cardBorder)
 	pos := float32(p.uui.lensPos)
 	bar.Draw(func(pt *ui.Painter, r ui.Rect) {
 		w := (r.W - 2*pad - gap*float32(len(usageLenses)-1)) / float32(len(usageLenses))
-		pt.Fill(ui.Rect{X: r.X + pad + pos*(w+gap), Y: r.Y + pad, W: w, H: r.H - 2*pad}, pal.rowSel, (r.H-2*pad)/2)
+		pt.Fill(ui.Rect{X: r.X + pad + pos*(w+gap), Y: r.Y + pad, W: w, H: r.H - 2*pad}, pal.rowSel, 6)
 	})
 	bar.Children(func() {
 		for i, name := range usageLenses {
-			pill := ui.Row(c.Key("ulens_"+name)).Grow(1).Basis(0).Justify(ui.Center).AlignItems(ui.Center).Padding(4.5, 4).Radius(99).Cursor(ui.CursorPointer)
+			pill := ui.Row(c.Key("ulens_"+name)).Grow(1).Basis(0).Justify(ui.Center).AlignItems(ui.Center).Padding(4.5, 4).Radius(6).Cursor(ui.CursorPointer)
 			active := p.uui.lens == i
 			if !active && pill.Hovered() {
 				pill.Background(pal.row)
@@ -325,7 +325,7 @@ func (p *Popup) usageOverviewLens(c *ui.Context, snap *usage.Snapshot) {
 
 func (p *Popup) overviewSummaryCard(c *ui.Context, stats usage.Stats, qsum *usage.QuotaSummary) {
 	pal := p.pal
-	ui.Column(c.Key("usum")).Gap(7).Padding(11, 14).Radius(18).Background(pal.card).Border(1, pal.cardBorder).Children(func() {
+	ui.Column(c.Key("usum")).Gap(7).Padding(11, 14).Radius(cardRadius).Background(pal.card).Border(1, pal.cardBorder).Children(func() {
 		if qsum != nil {
 			// Tightest window row
 			ui.Row(c).Gap(10).AlignItems(ui.Start).Children(func() {
@@ -405,7 +405,7 @@ func (p *Popup) overviewChartCard(c *ui.Context, snap *usage.Snapshot, stats usa
 	metric := usage.ChartMetric(p.uui.metric)
 	stackBy := usage.StackBy(p.uui.stackBy)
 
-	ui.Column(c.Key("uchart")).Gap(8).Padding(12, 14).Radius(18).Background(pal.card).Border(1, pal.cardBorder).Children(func() {
+	ui.Column(c.Key("uchart")).Gap(8).Padding(12, 14).Radius(cardRadius).Background(pal.card).Border(1, pal.cardBorder).Children(func() {
 		// Title row + Bars/Heatmap toggle
 		ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
 			ui.Column(c).Grow(1).Gap(1).Children(func() {
@@ -471,24 +471,27 @@ func (p *Popup) overviewChartCard(c *ui.Context, snap *usage.Snapshot, stats usa
 				})
 			}
 
-			hov := -1
-			p.stackedBarChart(c, "daybars", bars, metric, 108, &hov)
+			hovBar, hovSeg := -1, -1
+			p.stackedBarChart(c, "daybars", bars, metric, 108, &hovBar, &hovSeg)
 
 			// Axis / hover readout line
-			ui.Row(c).AlignItems(ui.Center).Children(func() {
-				if hov >= 0 && hov < len(bars) {
-					b := bars[hov]
-					info := formatShortDate(b.Date) + " · "
-					if b.TotalTokens > 0 || b.TotalCost > 0 {
-						info += usage.FormatTokens(b.TotalTokens) + " · " + usage.FormatUSD(b.TotalCost)
-						if len(b.Segments) > 0 {
-							top := b.Segments[len(b.Segments)-1]
-							info += " (" + top.Label + ")"
-						}
+			ui.Row(c).Gap(5).AlignItems(ui.Center).Children(func() {
+				if hovBar >= 0 && hovBar < len(bars) {
+					b := bars[hovBar]
+					if hovSeg >= 0 && hovSeg < len(b.Segments) {
+						seg := b.Segments[hovSeg]
+						ui.Box(c).Size(6.5, 6.5).Radius(3.5).Background(ui.Hex(seg.Color))
+						info := formatShortDate(b.Date) + " · " + seg.Label + " · " + usage.FormatTokens(seg.Tokens) + " · " + usage.FormatUSD(seg.Cost)
+						ui.Text(c, info).Font(mono).FontSize(10.5).TextColor(pal.accent).SingleLine().Grow(1).MinWidth(0)
 					} else {
-						info += "無用量"
+						info := formatShortDate(b.Date) + " · "
+						if b.TotalTokens > 0 || b.TotalCost > 0 {
+							info += "合計 " + usage.FormatTokens(b.TotalTokens) + " · " + usage.FormatUSD(b.TotalCost)
+						} else {
+							info += "無用量"
+						}
+						ui.Text(c, info).Font(mono).FontSize(10.5).TextColor(pal.accent).SingleLine()
 					}
-					ui.Text(c, info).Font(mono).FontSize(10.5).TextColor(pal.accent).SingleLine()
 				} else if len(bars) > 0 {
 					ui.Text(c, formatShortDate(bars[0].Date)).FontSize(10.5).TextColor(pal.faint)
 					ui.Spacer(c)
@@ -533,7 +536,7 @@ func (p *Popup) overviewLimitsCard(c *ui.Context, snap *usage.Snapshot, sel []st
 	mode := p.paceMode()
 	asUsed := p.quotaShowUsed()
 
-	ui.Column(c.Key("ulimits")).Gap(10).Padding(12, 14).Radius(18).Background(pal.card).Border(1, pal.cardBorder).Children(func() {
+	ui.Column(c.Key("ulimits")).Gap(10).Padding(12, 14).Radius(cardRadius).Background(pal.card).Border(1, pal.cardBorder).Children(func() {
 		ui.Row(c).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, "Agent 額度").FontSize(13).FontWeight(600)
 			ui.Spacer(c)
@@ -728,7 +731,7 @@ func (p *Popup) usageQuotaLens(c *ui.Context, snap *usage.Snapshot) {
 
 	ui.Scroll(c.Key("u_quota")).Grow(1).Basis(0).MinHeight(0).MarginX(-8).PaddingX(8).ScrollbarInsets(0, 2).Gap(8).Children(func() {
 		// Card 1: Daily by subscription (14 days)
-		ui.Column(c.Key("q_daily")).Gap(8).Padding(12, 14).Radius(18).Background(pal.card).Border(1, pal.cardBorder).Children(func() {
+		ui.Column(c.Key("q_daily")).Gap(8).Padding(12, 14).Radius(cardRadius).Background(pal.card).Border(1, pal.cardBorder).Children(func() {
 			ui.Row(c).AlignItems(ui.Center).Children(func() {
 				ui.Column(c).Grow(1).Gap(1).Children(func() {
 					ui.Text(c, "每日・依訂閱").FontSize(13).FontWeight(600)
@@ -741,19 +744,26 @@ func (p *Popup) usageQuotaLens(c *ui.Context, snap *usage.Snapshot) {
 				p.pillSegment(c, "qmet", []string{"費用", "Token"}, &p.uui.quotaMetric)
 			})
 
-			hov := -1
-			p.stackedBarChart(c, "qsubbars", ql.DailyBySub, qMetric, 96, &hov)
+			hovBar, hovSeg := -1, -1
+			p.stackedBarChart(c, "qsubbars", ql.DailyBySub, qMetric, 96, &hovBar, &hovSeg)
 
-			ui.Row(c).AlignItems(ui.Center).Children(func() {
-				if hov >= 0 && hov < len(ql.DailyBySub) {
-					b := ql.DailyBySub[hov]
-					txt := formatShortDate(b.Date) + " · "
-					if b.TotalTokens > 0 || b.TotalCost > 0 {
-						txt += usage.FormatTokens(b.TotalTokens) + " · " + usage.FormatUSD(b.TotalCost) + " (API 等值)"
+			ui.Row(c).Gap(5).AlignItems(ui.Center).Children(func() {
+				if hovBar >= 0 && hovBar < len(ql.DailyBySub) {
+					b := ql.DailyBySub[hovBar]
+					if hovSeg >= 0 && hovSeg < len(b.Segments) {
+						seg := b.Segments[hovSeg]
+						ui.Box(c).Size(6.5, 6.5).Radius(3.5).Background(ui.Hex(seg.Color))
+						txt := formatShortDate(b.Date) + " · " + seg.Label + " · " + usage.FormatTokens(seg.Tokens) + " · " + usage.FormatUSD(seg.Cost)
+						ui.Text(c, txt).Font(mono).FontSize(10.5).TextColor(pal.accent).SingleLine().Grow(1).MinWidth(0)
 					} else {
-						txt += "無用量"
+						txt := formatShortDate(b.Date) + " · "
+						if b.TotalTokens > 0 || b.TotalCost > 0 {
+							txt += usage.FormatTokens(b.TotalTokens) + " · " + usage.FormatUSD(b.TotalCost) + " (API 等值)"
+						} else {
+							txt += "無用量"
+						}
+						ui.Text(c, txt).Font(mono).FontSize(10.5).TextColor(pal.accent).SingleLine()
 					}
-					ui.Text(c, txt).Font(mono).FontSize(10.5).TextColor(pal.accent).SingleLine()
 				} else if len(ql.DailyBySub) > 0 {
 					ui.Text(c, formatShortDate(ql.DailyBySub[0].Date)).FontSize(10.5).TextColor(pal.faint)
 					ui.Spacer(c)
@@ -774,7 +784,7 @@ func (p *Popup) usageQuotaLens(c *ui.Context, snap *usage.Snapshot) {
 		})
 
 		// Card 2: Past windows strips
-		ui.Column(c.Key("q_past")).Gap(10).Padding(12, 14).Radius(18).Background(pal.card).Border(1, pal.cardBorder).Children(func() {
+		ui.Column(c.Key("q_past")).Gap(10).Padding(12, 14).Radius(cardRadius).Background(pal.card).Border(1, pal.cardBorder).Children(func() {
 			ui.Row(c).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, "過去的時間窗").FontSize(13).FontWeight(600)
 				ui.Spacer(c)
@@ -824,7 +834,7 @@ func (p *Popup) usageQuotaLens(c *ui.Context, snap *usage.Snapshot) {
 				p.uui.heatmapIdx = 0
 			}
 			hm := ql.Heatmaps[p.uui.heatmapIdx]
-			ui.Column(c.Key("q_hm")).Gap(8).Padding(12, 14).Radius(18).Background(pal.card).Border(1, pal.cardBorder).Children(func() {
+			ui.Column(c.Key("q_hm")).Gap(8).Padding(12, 14).Radius(cardRadius).Background(pal.card).Border(1, pal.cardBorder).Children(func() {
 				ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
 					ui.Column(c).Grow(1).Gap(1).Children(func() {
 						ui.Text(c, "額度花在什麼時候").FontSize(13).FontWeight(600)
@@ -993,7 +1003,7 @@ func (p *Popup) usageDailyLens(c *ui.Context, snap *usage.Snapshot) {
 	// Compact streak + average highlights strip
 	ui.Row(c.Key("dstats")).Gap(6).Children(func() {
 		tile := func(k, v string) {
-			ui.Column(c).Grow(1).Basis(0).MinWidth(0).Gap(1).Padding(7, 8).Radius(14).Background(pal.card).Border(1, pal.cardBorder).Children(func() {
+			ui.Column(c).Grow(1).Basis(0).MinWidth(0).Gap(1).Padding(7, 8).Radius(cardRadius).Background(pal.card).Border(1, pal.cardBorder).Children(func() {
 				ui.Text(c, k).FontSize(10).TextColor(pal.muted).SingleLine()
 				ui.Text(c, v).Font(mono).FontSize(12.5).FontWeight(600).SingleLine()
 			})

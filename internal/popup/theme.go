@@ -2,21 +2,25 @@ package popup
 
 import "github.com/egoist/mygo/ui"
 
-// Radius of the windows' own corners: they draw them, as Windows 11
-// rounds a window's at no more than 8 DIPs.
-const Radius = 28
+// cardRadius matches Windows 11's native 8 DIP rounded window corners.
+const cardRadius = 8
 
-// Pad is the room around a panel inside its window, where the shadow
-// falls: left, top, right, bottom, in DIPs.
-var Pad = [4]float32{28, 20, 28, 40}
+// Radius of the windows' own corners (kept for compatibility).
+const Radius = 8
+
+// Pad is the room around a panel inside its window (zero for native Mica).
+var Pad = [4]float32{0, 0, 0, 0}
 
 const (
-	sansFallback = "Instrument Sans, GenYo Gothic TW, Segoe UI Variable Text, Microsoft JhengHei UI, system-ui"
-	mono         = "DM Mono, Cascadia Mono, Consolas, monospace"
+	sansFallback = "Segoe UI Variable Text, Microsoft JhengHei UI, system-ui"
+	monoFallback = "Cascadia Mono, Consolas, monospace"
 )
 
-// sans is the windows' text font: the chosen family, then the defaults.
-var sans = sansFallback
+// sans and mono are the windows' text and monospace fonts: chosen family, then fallbacks.
+var (
+	sans = sansFallback
+	mono = monoFallback
+)
 
 // Font is the text font, with its fallbacks.
 func Font() string { return sans }
@@ -26,6 +30,17 @@ func SetFont(family string) {
 	sans = sansFallback
 	if family != "" {
 		sans = family + ", " + sansFallback
+	}
+}
+
+// MonoFont is the monospace font, with its fallbacks.
+func MonoFont() string { return mono }
+
+// SetMonoFont makes family the monospace font; "" restores the default.
+func SetMonoFont(family string) {
+	mono = monoFallback
+	if family != "" {
+		mono = family + ", " + monoFallback
 	}
 }
 
@@ -94,21 +109,21 @@ func paletteFor(dark, material bool, accent string) *palette {
 	}
 	acc := ui.Hex(a.Light)
 	p := &palette{
-		panel:      ui.RGBA(250, 250, 252, 0.62),
-		edge:       ui.RGBA(0, 0, 0, 0.14),
-		card:       ui.RGBA(255, 255, 255, 0.55),
-		cardBorder: ui.RGBA(0, 0, 0, 0.06),
-		row:        ui.RGBA(0, 0, 0, 0.05),
-		rowSel:     ui.RGBA(0, 0, 0, 0.07),
-		chip:       ui.RGBA(0, 0, 0, 0.06),
-		text:       ui.RGB(24, 26, 32),
-		muted:      ui.RGBA(24, 26, 32, 0.55),
-		faint:      ui.RGBA(24, 26, 32, 0.35),
-		track:      ui.RGBA(0, 0, 0, 0.08),
+		panel:      ui.RGBA(246, 247, 250, 0.72),
+		edge:       ui.RGBA(15, 23, 42, 0.12),
+		card:       ui.RGBA(255, 255, 255, 0.78),
+		cardBorder: ui.RGBA(15, 23, 42, 0.08),
+		row:        ui.RGBA(15, 23, 42, 0.045),
+		rowSel:     ui.RGBA(15, 23, 42, 0.08),
+		chip:       ui.RGBA(15, 23, 42, 0.06),
+		text:       ui.RGB(20, 23, 31),
+		muted:      ui.RGBA(20, 23, 31, 0.58),
+		faint:      ui.RGBA(20, 23, 31, 0.38),
+		track:      ui.RGBA(15, 23, 42, 0.09),
 		accent:     acc, accentBg: acc.Alpha(0.12),
-		warn: ui.Hex("#d98a00"), hot: ui.Hex("#d93636"), ok: ui.Hex("#16a34a"),
+		warn: ui.Hex("#c77700"), hot: ui.Hex("#d63232"), ok: ui.Hex("#16a34a"),
 		danger: ui.Hex("#d23b3b"), dangerBg: ui.RGBA(220, 50, 50, 0.10), dangerSolid: ui.Hex("#e5484d"),
-		code: ui.RGBA(0, 0, 0, 0.05),
+		code: ui.RGBA(15, 23, 42, 0.055),
 	}
 	if !material {
 		p.panel = ui.Hex("#f4f5f8")
@@ -148,11 +163,12 @@ type Look struct {
 	dark    int8            // last theme told: 0 none, 1 light, 2 dark
 }
 
-// palette for this frame; with glass the panel is clear.
+// palette for this frame; with native vibrancy or glass the panel is clear.
 func (l *Look) palette(c *ui.Context) *palette {
 	dark := c.Theme().Dark
-	p := paletteFor(dark, c.Vibrancy() || l.Glass, l.Accent)
-	if l.Glass {
+	mat := c.Vibrancy() || l.Glass
+	p := paletteFor(dark, mat, l.Accent)
+	if mat {
 		p.panel, p.edge = ui.Transparent, ui.Transparent
 	}
 	d := int8(1)

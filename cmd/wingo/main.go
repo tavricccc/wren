@@ -15,7 +15,6 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
-	"wingo/internal/glass"
 	"wingo/internal/launcher"
 	"wingo/internal/monitor"
 	"wingo/internal/popup"
@@ -37,18 +36,16 @@ type app struct {
 	dialogOpen bool
 	prefs      settings.Settings
 
-	glass     *glass.Glass // under the popup, or nil
-	lglass    *glass.Glass // under the launcher, or nil
-	tglass    *glass.Glass // under the tray menu, or nil
 	lwin      *mygo.Window // the launcher, hidden while closed
 	lau       *popup.Launcher
-	trayWin   *mygo.Window // the custom glass tray right-click menu
+	trayWin   *mygo.Window // the custom tray right-click menu
 	trayMenu  *popup.TrayMenu
 	index     *launcher.Index
 	usage     *launcher.Usage
 	indexedAt time.Time
 	pmo, lmo  *motion // the popup's and the launcher's comings and goings
 	tmo       *motion // the tray menu's comings and goings
+	warm      warmupState
 }
 
 func (a *app) showPopup() {
@@ -85,12 +82,15 @@ func (a *app) place() {
 	b.Width, b.Height = popup.Width, popup.Height
 	x := area.X + area.Width - b.Width - gap
 	y := area.Y + area.Height - b.Height - gap
+	slideDY := 14.0
 	if anchor.Width > 0 && anchor.Height > 0 {
 		x = anchor.X + (anchor.Width-b.Width)/2
 		if anchor.Y > area.Y+area.Height/2 {
 			y = anchor.Y - b.Height - gap
+			slideDY = 14
 		} else {
 			y = anchor.Y + anchor.Height + gap
+			slideDY = -14
 		}
 	}
 	x = max(area.X+gap, min(x, area.X+area.Width-b.Width-gap))
@@ -98,7 +98,8 @@ func (a *app) place() {
 	if os.Getenv("WINGO_DEBUG") != "" {
 		log.Printf("place anchor=%+v area=%+v bounds=%+v -> %d,%d", anchor, area, b, x, y)
 	}
-	a.panel.SetPosition(x-int(popup.Pad[0]), y-int(popup.Pad[1]))
+	a.pmo.setAnchor(x, y, slideDY)
+	a.panel.SetPosition(x, y)
 	if os.Getenv("WINGO_DEBUG") != "" {
 		d := mygo.Screen.DisplayNearestPoint(pt)
 		log.Printf("display %+v after=%+v", d, a.panel.Bounds())
@@ -113,18 +114,23 @@ func (a *app) placeTrayMenu() {
 	w, h := popup.TrayMenuWidth, popup.TrayMenuHeight
 	x := pt.X - w/2
 	y := pt.Y - h - gap
+	slideDY := 12.0
 	if anchor.Width > 0 && anchor.Height > 0 {
 		if anchor.Y > area.Y+area.Height/2 {
 			y = anchor.Y - h - gap
+			slideDY = 12
 		} else {
 			y = anchor.Y + anchor.Height + gap
+			slideDY = -12
 		}
 	} else if y < area.Y+gap {
 		y = pt.Y + gap
+		slideDY = -12
 	}
 	x = max(area.X+gap, min(x, area.X+area.Width-w-gap))
 	y = max(area.Y+gap, min(y, area.Y+area.Height-h-gap))
-	a.trayWin.SetPosition(x-int(popup.TrayMenuPad[0]), y-int(popup.TrayMenuPad[1]))
+	a.tmo.setAnchor(x, y, slideDY)
+	a.trayWin.SetPosition(x, y)
 }
 
 func (a *app) showTrayMenu() {
@@ -155,10 +161,9 @@ func (a *app) makePanel() {
 		Panel:         true,
 		Hidden:        true,
 		Frameless:     true,
-		Transparent:   true,
-		DisableShadow: true, // the content draws its own rounded panel
-		Width:         popup.Width + padX,
-		Height:        popup.Height + padY,
+		Vibrancy:      mygo.VibrancyMica,
+		Width:         popup.Width,
+		Height:        popup.Height,
 		DisableResize: true,
 		Content:       ui.View(a.pop.View),
 	})
@@ -193,17 +198,14 @@ func (a *app) makeTrayMenu() {
 		}
 		return ""
 	}
-	tpX := int(popup.TrayMenuPad[0] + popup.TrayMenuPad[2])
-	tpY := int(popup.TrayMenuPad[1] + popup.TrayMenuPad[3])
 	a.trayWin = mygo.NewWindow(mygo.WindowOptions{
 		Title:         "wingo menu",
 		Panel:         true,
 		Hidden:        true,
 		Frameless:     true,
-		Transparent:   true,
-		DisableShadow: true,
-		Width:         popup.TrayMenuWidth + tpX,
-		Height:        popup.TrayMenuHeight + tpY,
+		Vibrancy:      mygo.VibrancyMica,
+		Width:         popup.TrayMenuWidth,
+		Height:        popup.TrayMenuHeight,
 		DisableResize: true,
 		Content:       ui.View(a.trayMenu.View),
 	})
@@ -226,12 +228,9 @@ func (a *app) ready() {
 	a.makePanel()
 	a.makeLauncher()
 	a.makeTrayMenu()
-	a.glass = glaze(a.panel, &a.pop.Look)
-	a.lglass = glaze(a.lwin, &a.lau.Look)
-	a.tglass = glazeWith(a.trayWin, &a.trayMenu.Look, popup.TrayMenuRadius, popup.TrayMenuPad)
-	a.pmo = newMotion(a.panel, a.glass, &a.pop.Look, popup.Width)
-	a.lmo = newMotion(a.lwin, a.lglass, &a.lau.Look, popup.LauncherWidth)
-	a.tmo = newMotion(a.trayWin, a.tglass, &a.trayMenu.Look, popup.TrayMenuWidth)
+	a.pmo = newMotion(a.panel, &a.pop.Look, popup.Width)
+	a.lmo = newMotion(a.lwin, &a.lau.Look, popup.LauncherWidth)
+	a.tmo = newMotion(a.trayWin, &a.trayMenu.Look, popup.TrayMenuWidth)
 
 	// Start Syrtis usage engine background service (env vars applied before first FFI call).
 	a.usageSvc = usage.NewService(a.dataConfig(), func(snap *usage.Snapshot) {
@@ -241,6 +240,7 @@ func (a *app) ready() {
 				a.panel.Update(func() { a.pop.Usage = snap })
 			}
 		})
+		a.warmUsage(snap)
 	})
 	a.usageSnap = a.usageSvc.Snapshot()
 	a.pop.Usage = a.usageSnap
@@ -259,6 +259,7 @@ func (a *app) ready() {
 		a.tmo.toggle(a.showTrayMenu)
 	})
 	mygo.App.OnWillQuit(func(*mygo.QuitEvent) { a.tray.Destroy() })
+	a.startWarmup()
 	a.maybeShot()
 
 	stop := make(chan struct{})
@@ -273,6 +274,7 @@ func (a *app) ready() {
 				a.lwin.Invalidate()
 			}
 		})
+		a.warmMonitor(d)
 	})
 }
 
@@ -318,6 +320,7 @@ func main() {
 	a := &app{pop: popup.New(), prefs: settings.Load()}
 	a.pop.Accent = a.prefs.Accent
 	popup.SetFont(a.prefs.Font)
+	popup.SetMonoFont(a.prefs.MonoFont)
 	popup.NetBits = a.prefs.NetBits
 	if a.prefs.NoHotkey && a.prefs.NoWinKey {
 		a.prefs.NoWinKey = false // keep a way to open the launcher

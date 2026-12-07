@@ -6,26 +6,25 @@ import (
 
 	"github.com/egoist/mygo"
 
-	"wingo/internal/glass"
 	"wingo/internal/popup"
 )
 
-// motion moves a panel as Pane's glass host does: it enters scaling from
-// 0.94 with a slight overshoot over 220 ms while it fades in over 120 ms,
-// and leaves shrinking and fading over 120 ms; its height follows a
-// critically damped spring, which keeps its speed when the target moves.
+// motion animates a Mica panel's entrance and exit by sliding it vertically
+// into place (with a gentle spring on enter and smooth glide on exit) while
+// fading its content; its height follows a critically damped spring.
 type motion struct {
 	win    *mygo.Window
-	g      *glass.Glass // nil: the content fades alone
 	look   *popup.Look
 	onShow func()
 	onHide func()
 
-	shown          bool
-	scale, opacity float64
-	from           [2]float64
-	start          time.Time
-	running        bool
+	shown           bool
+	baseX, baseY    int
+	slideDY         float64 // initial vertical offset on enter (positive = slide up from below)
+	offset, opacity float64
+	from            [2]float64
+	start           time.Time
+	running         bool
 
 	width           int
 	h, v, target    float64
@@ -34,10 +33,9 @@ type motion struct {
 }
 
 const (
-	enterScale = 0.94
-	durNormal  = 220 * time.Millisecond
-	durFast    = 120 * time.Millisecond
-	durResize  = 360 * time.Millisecond
+	durNormal = 200 * time.Millisecond
+	durFast   = 110 * time.Millisecond
+	durResize = 320 * time.Millisecond
 )
 
 var (
@@ -45,25 +43,24 @@ var (
 	easeSmooth = popup.EaseSmooth
 )
 
-// The shadow's room around a panel, in whole DIPs.
-var (
-	padX = int(popup.Pad[0] + popup.Pad[2])
-	padY = int(popup.Pad[1] + popup.Pad[3])
-)
-
 // newMotion moves win, whose panel is width DIPs wide.
-func newMotion(win *mygo.Window, g *glass.Glass, look *popup.Look, width int) *motion {
-	m := &motion{win: win, g: g, look: look, width: width, scale: enterScale}
-	m.apply()
+func newMotion(win *mygo.Window, look *popup.Look, width int) *motion {
+	m := &motion{win: win, look: look, width: width}
+	m.look.Dim = 1
 	return m
 }
 
 func (m *motion) visible() bool { return m.shown }
 
+// setAnchor records the panel's resting screen coordinates and slide direction.
+func (m *motion) setAnchor(x, y int, slideDY float64) {
+	m.baseX, m.baseY, m.slideDY = x, y, slideDY
+}
+
 func (m *motion) show() {
 	if !m.win.IsVisible() {
-		m.scale, m.opacity = enterScale, 0
-		m.sized = false // it opens at the size its content asks for
+		m.offset, m.opacity = m.slideDY, 0
+		m.sized = false // opens at the size its content asks for
 		m.apply()
 		m.win.Show()
 	}
@@ -87,6 +84,24 @@ func (m *motion) hide() {
 	m.begin()
 }
 
+// hideNow dismisses the window immediately without waiting for the fade-out,
+// used when launching an item so the window vanishes before the target starts.
+func (m *motion) hideNow() {
+	wasShown := m.shown
+	m.shown = false
+	m.resizing = false
+	m.start = time.Time{}
+	m.opacity = 0
+	m.offset = m.slideDY * 0.7
+	m.look.Dim = 1
+	if m.win.IsVisible() {
+		m.win.Hide()
+	}
+	if wasShown && m.onHide != nil {
+		m.onHide()
+	}
+}
+
 func (m *motion) toggle(show func()) {
 	if m.shown {
 		m.hide()
@@ -96,7 +111,7 @@ func (m *motion) toggle(show func()) {
 }
 
 func (m *motion) begin() {
-	m.from, m.start = [2]float64{m.scale, m.opacity}, time.Now()
+	m.from, m.start = [2]float64{m.offset, m.opacity}, time.Now()
 	m.run()
 }
 
@@ -134,14 +149,18 @@ func (m *motion) run() {
 
 // step advances the animations; it reports whether any goes on.
 func (m *motion) step() bool {
+	if !m.shown && !m.win.IsVisible() {
+		m.running = false
+		return false
+	}
 	t := time.Since(m.start)
-	dur, curve, toScale, toOpacity := durFast, easeSmooth, enterScale, 0.0
+	dur, curve, toOffset, toOpacity := durFast, easeSmooth, m.slideDY*0.7, 0.0
 	if m.shown {
-		dur, curve, toScale, toOpacity = durNormal, easeSpring, 1, 1
+		dur, curve, toOffset, toOpacity = durNormal, easeSpring, 0, 1
 	}
 	a := curve(min(1, float64(t)/float64(dur)))
 	b := easeSmooth(min(1, float64(t)/float64(durFast)))
-	m.scale = m.from[0] + (toScale-m.from[0])*a
+	m.offset = m.from[0] + (toOffset-m.from[0])*a
 	m.opacity = m.from[1] + (toOpacity-m.from[1])*b
 	m.apply()
 	fading := t < dur
@@ -175,16 +194,11 @@ func (m *motion) stepResize() {
 
 func (m *motion) setSize() {
 	h := int(math.Round(m.h))
-	m.win.SetContentSize(m.width+padX, h+padY)
-	if m.g != nil {
-		m.g.Sync()
-	}
+	m.win.SetContentSize(m.width, h)
 }
 
 func (m *motion) apply() {
-	if m.g != nil {
-		m.g.Set(float32(m.scale), float32(m.opacity))
-	}
+	m.win.SetPosition(m.baseX, m.baseY+int(math.Round(m.offset)))
 	m.look.Dim = float32(1 - m.opacity)
 	m.win.Invalidate()
 }

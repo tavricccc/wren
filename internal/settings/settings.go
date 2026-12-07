@@ -22,6 +22,8 @@ type Settings struct {
 	LoginSeen bool `json:"loginSeen,omitempty"`
 	// Font is the text font's family; "" is the default.
 	Font string `json:"font,omitempty"`
+	// MonoFont is the monospace font's family; "" is the default.
+	MonoFont string `json:"monoFont,omitempty"`
 	// NetBits shows network speeds in bits per second.
 	NetBits bool `json:"netBits,omitempty"`
 	// Hotkey opens the launcher, as an accelerator such as "Alt+Space".

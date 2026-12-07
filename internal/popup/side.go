@@ -46,7 +46,7 @@ func (p *Popup) agents(c *ui.Context) {
 			if g.Root != nil {
 				gid += strconv.FormatInt(g.Root.Created, 36)
 			}
-			box := ui.Column(c.Key(gid)).Gap(2).Padding(10, 12, 8, 14).Radius(18).Background(pal.card).Border(1, pal.cardBorder)
+			box := ui.Column(c.Key(gid)).Gap(2).Padding(10, 12, 8, 14).Radius(cardRadius).Background(pal.card).Border(1, pal.cardBorder)
 			if g.Orphan {
 				box.Background(ui.Transparent).Border(1, pal.faint).BorderStyle(ui.BorderDashed)
 			}
@@ -85,7 +85,7 @@ func (p *Popup) agents(c *ui.Context) {
 			})
 		}
 		if shown == 0 {
-			ui.Text(c, "沒有 agent 啟動的程序").TextColor(pal.faint).Padding(16).Radius(18).Background(pal.card).Border(1, pal.cardBorder)
+			ui.Text(c, "沒有 agent 啟動的程序").TextColor(pal.faint).Padding(16).Radius(cardRadius).Background(pal.card).Border(1, pal.cardBorder)
 		}
 	})
 }

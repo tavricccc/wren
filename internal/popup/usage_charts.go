@@ -1,8 +1,11 @@
 package popup
 
 import (
+	"cmp"
 	"fmt"
 	"math"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -11,9 +14,148 @@ import (
 	"wingo/internal/usage"
 )
 
-// stackedBarChart draws a multi-day vertical stacked bar chart with hover column highlight
-// and returns the hovered bar index (-1 when none).
-func (p *Popup) stackedBarChart(c *ui.Context, key string, bars []usage.DayBar, metric usage.ChartMetric, height float32, hovered *int) {
+type barSegLayout struct {
+	segIdx int
+	top    float32 // relative to chart top (0..h)
+	bottom float32 // relative to chart top (0..h)
+	height float32 // actual fill height
+}
+
+// layoutBarSegments computes the vertical span of each visible segment in a single stacked bar
+// relative to the chart's top edge (0..h). Both hit-testing and painting share this geometry.
+func layoutBarSegments(b usage.DayBar, metric usage.ChartMetric, maxVal float64, h float32) []barSegLayout {
+	if h <= 0 || maxVal <= 0 {
+		return nil
+	}
+	total := float64(b.TotalTokens)
+	if metric == usage.MetricCost {
+		total = b.TotalCost
+	}
+	if total <= 0 {
+		return nil
+	}
+	usableH := h - 4
+	if usableH <= 0 {
+		return nil
+	}
+	totalH := max(float32(3), float32(total/maxVal)*usableH)
+	curY := h - 1
+	const segGap = float32(0.8)
+
+	out := make([]barSegLayout, 0, len(b.Segments))
+	for si, seg := range b.Segments {
+		sv := float64(seg.Tokens)
+		if metric == usage.MetricCost {
+			sv = seg.Cost
+		}
+		if sv <= 0 {
+			continue
+		}
+		sh := float32(sv/total) * totalH
+		if sh < 1.2 {
+			sh = 1.2
+		}
+		top := curY - sh
+		if top < 2 {
+			sh = curY - 2
+			top = 2
+		}
+		if sh <= 0 {
+			continue
+		}
+		out = append(out, barSegLayout{
+			segIdx: si,
+			top:    top,
+			bottom: curY,
+			height: max(1, sh-segGap),
+		})
+		curY = top
+	}
+	return out
+}
+
+// hitTestBarSegment returns the segment index in b.Segments under py (relative to chart top),
+// or -1 if py is outside the bar's stacked segments.
+func hitTestBarSegment(b usage.DayBar, metric usage.ChartMetric, maxVal float64, h, py float32) int {
+	segs := layoutBarSegments(b, metric, maxVal, h)
+	if len(segs) == 0 {
+		return -1
+	}
+	for i, s := range segs {
+		bot := s.bottom
+		if i == 0 {
+			// Include the 1px baseline margin below the bottom segment.
+			bot = h
+		}
+		if py >= s.top && py <= bot {
+			return s.segIdx
+		}
+	}
+	return -1
+}
+
+// sortBarSegmentsForTooltip returns segments sorted descending by the active metric,
+// capped to maxRows while always keeping the hovered segment (if any) visible.
+func sortBarSegmentsForTooltip(segs []usage.DaySegment, metric usage.ChartMetric, hovKey string, maxRows int) (shown []usage.DaySegment, extraCount int, extraTokens int64, extraCost float64) {
+	if len(segs) == 0 {
+		return nil, 0, 0, 0
+	}
+	sorted := make([]usage.DaySegment, len(segs))
+	copy(sorted, segs)
+	slices.SortFunc(sorted, func(a, b usage.DaySegment) int {
+		if metric == usage.MetricCost {
+			if a.Cost != b.Cost {
+				return cmp.Compare(b.Cost, a.Cost)
+			}
+			if a.Tokens != b.Tokens {
+				return cmp.Compare(b.Tokens, a.Tokens)
+			}
+		} else {
+			if a.Tokens != b.Tokens {
+				return cmp.Compare(b.Tokens, a.Tokens)
+			}
+			if a.Cost != b.Cost {
+				return cmp.Compare(b.Cost, a.Cost)
+			}
+		}
+		return strings.Compare(a.Label, b.Label)
+	})
+	if maxRows <= 0 || len(sorted) <= maxRows {
+		return sorted, 0, 0, 0
+	}
+	shown = append(shown, sorted[:maxRows]...)
+	rest := sorted[maxRows:]
+	if hovKey != "" {
+		inShown := false
+		for _, s := range shown {
+			if s.Key == hovKey {
+				inShown = true
+				break
+			}
+		}
+		if !inShown {
+			for i, s := range rest {
+				if s.Key == hovKey {
+					// Swap the last shown item out into rest so the hovered segment is visible.
+					displaced := shown[maxRows-1]
+					shown[maxRows-1] = s
+					rest[i] = displaced
+					break
+				}
+			}
+		}
+	}
+	extraCount = len(rest)
+	for _, s := range rest {
+		extraTokens += s.Tokens
+		extraCost += s.Cost
+	}
+	return shown, extraCount, extraTokens, extraCost
+}
+
+// stackedBarChart draws a multi-day vertical stacked bar chart with hover column/segment
+// highlight, floating per-model tooltip, and returns the hovered bar and segment indices (-1 when none).
+func (p *Popup) stackedBarChart(c *ui.Context, key string, bars []usage.DayBar, metric usage.ChartMetric, height float32, hoveredBar, hoveredSeg *int) {
 	pal := p.pal
 	if len(bars) == 0 {
 		ui.Box(c).Height(height).Center().Children(func() {
@@ -34,17 +176,23 @@ func (p *Popup) stackedBarChart(c *ui.Context, key string, bars []usage.DayBar, 
 	}
 
 	box := ui.Box(c.Key(key)).Height(height).FillWidth()
-	px, _, over := box.PointerPosition()
+	px, py, over := box.PointerPosition()
 	bounds := box.Bounds()
-	hovIdx := -1
+	hovIdx, hovSeg := -1, -1
 	if over && bounds.W > 0 {
 		idx := int(px / bounds.W * float32(len(bars)))
 		if idx >= 0 && idx < len(bars) {
 			hovIdx = idx
+			if bounds.H > 0 {
+				hovSeg = hitTestBarSegment(bars[idx], metric, maxVal, bounds.H, py)
+			}
 		}
 	}
-	if hovered != nil {
-		*hovered = hovIdx
+	if hoveredBar != nil {
+		*hoveredBar = hovIdx
+	}
+	if hoveredSeg != nil {
+		*hoveredSeg = hovSeg
 	}
 
 	barsCopy := bars
@@ -68,7 +216,6 @@ func (p *Popup) stackedBarChart(c *ui.Context, key string, bars []usage.DayBar, 
 		}
 		barW := max(float32(2), slotW-gap)
 		rad := min(float32(3), barW/2)
-		usableH := r.H - 4
 
 		for i, b := range barsCopy {
 			sx := r.X + float32(i)*slotW
@@ -76,46 +223,23 @@ func (p *Popup) stackedBarChart(c *ui.Context, key string, bars []usage.DayBar, 
 			if i == hovIdx {
 				pt.Fill(ui.Rect{X: sx, Y: r.Y, W: slotW, H: r.H}, pal.row, 4)
 			}
-			total := float64(b.TotalTokens)
-			if metric == usage.MetricCost {
-				total = b.TotalCost
-			}
-			if total <= 0 || maxVal <= 0 {
+			segs := layoutBarSegments(b, metric, maxVal, r.H)
+			if len(segs) == 0 {
 				// Tiny quiet baseline pill for zero days so the 30-day rhythm reads clearly.
 				pt.Fill(ui.Rect{X: bx, Y: r.Y + r.H - 2.5, W: barW, H: 2}, pal.track.Alpha(0.6), 1)
 				continue
 			}
 
-			totalH := max(float32(3), float32(total/maxVal)*usableH)
-			curY := r.Y + r.H - 1
-			segGap := float32(0.8)
-
-			for si, seg := range b.Segments {
-				sv := float64(seg.Tokens)
-				if metric == usage.MetricCost {
-					sv = seg.Cost
-				}
-				if sv <= 0 {
-					continue
-				}
-				sh := float32(sv/total) * totalH
-				if sh < 1.2 {
-					sh = 1.2
-				}
-				top := curY - sh
-				if top < r.Y+2 {
-					sh = curY - (r.Y + 2)
-					top = r.Y + 2
-				}
-				if sh <= 0 {
-					continue
-				}
+			for k, sl := range segs {
+				seg := b.Segments[sl.segIdx]
 				col := ui.Hex(seg.Color)
 				if hovIdx >= 0 && i != hovIdx {
 					col = col.Alpha(0.62)
+				} else if i == hovIdx && hovSeg >= 0 && sl.segIdx != hovSeg {
+					col = col.Alpha(0.52)
 				}
-				isTop := si == len(b.Segments)-1
-				isBot := si == 0
+				isTop := k == len(segs)-1
+				isBot := k == 0
 				var radii [4]float32
 				if isTop {
 					radii[0], radii[1] = rad, rad
@@ -123,10 +247,92 @@ func (p *Popup) stackedBarChart(c *ui.Context, key string, bars []usage.DayBar, 
 				if isBot {
 					radii[2], radii[3] = min(rad, 1.5), min(rad, 1.5)
 				}
-				pt.FillRadii(ui.Rect{X: bx, Y: top, W: barW, H: max(1, sh-segGap)}, radii, col)
-				curY = top
+				segRect := ui.Rect{X: bx, Y: r.Y + sl.top, W: barW, H: sl.height}
+				pt.FillRadii(segRect, radii, col)
+				if i == hovIdx && hovSeg >= 0 && sl.segIdx == hovSeg {
+					pt.Stroke(segRect, pal.text.Alpha(0.85), min(rad, 1.5), 1)
+				}
 			}
 		}
+	})
+
+	if hovIdx >= 0 && hovIdx < len(bars) {
+		p.barChartTooltip(c, key+"_tip", box, bars[hovIdx], hovSeg, metric)
+	}
+}
+
+func (p *Popup) barChartTooltip(c *ui.Context, key string, anchor ui.Element, bar usage.DayBar, hovSeg int, metric usage.ChartMetric) {
+	pal := p.pal
+	dark := c.Theme().Dark
+	bg := ui.RGBA(252, 252, 254, 0.97)
+	border := ui.RGBA(15, 23, 42, 0.14)
+	shadow := ui.RGBA(0, 0, 0, 0.16)
+	if dark {
+		bg = ui.RGBA(24, 27, 36, 0.96)
+		border = ui.RGBA(255, 255, 255, 0.14)
+		shadow = ui.RGBA(0, 0, 0, 0.34)
+	}
+
+	hovKey := ""
+	if hovSeg >= 0 && hovSeg < len(bar.Segments) {
+		hovKey = bar.Segments[hovSeg].Key
+	}
+	shown, extraCount, extraTokens, extraCost := sortBarSegmentsForTooltip(bar.Segments, metric, hovKey, 8)
+
+	ui.Overlay(c, func() {
+		tip := ui.Column(c.Key(key)).Absolute().IgnoreInput(true).Role(ui.RoleTooltip).
+			AttachTo(anchor, ui.AnchorTop, ui.AnchorBottom).Margin(0, 0, 6, 0).
+			MinWidth(220).MaxWidth(320).Gap(4).Padding(8, 10).Radius(8).
+			Background(bg).Border(1, border).Shadow(0, 4, 14, 0, shadow)
+		tip.Children(func() {
+			// Header: date + total for the period
+			ui.Row(c).Gap(8).AlignItems(ui.Baseline).Children(func() {
+				ui.Text(c, formatShortDate(bar.Date)).FontSize(11.5).FontWeight(600).TextColor(pal.text).SingleLine()
+				ui.Spacer(c)
+				if bar.TotalTokens > 0 || bar.TotalCost > 0 {
+					tot := usage.FormatTokens(bar.TotalTokens) + " · " + usage.FormatUSD(bar.TotalCost)
+					ui.Text(c, tot).Font(mono).FontSize(10.5).TextColor(pal.muted).SingleLine()
+				} else {
+					ui.Text(c, "無用量").FontSize(10.5).TextColor(pal.faint).SingleLine()
+				}
+			})
+
+			if len(shown) > 0 {
+				ui.Box(c).Height(1).Background(pal.cardBorder)
+				ui.Column(c).Gap(2).Children(func() {
+					for i, seg := range shown {
+						isHov := hovKey != "" && seg.Key == hovKey
+						row := ui.Row(c.Key(key+"_r"+strconv.Itoa(i))).Gap(6).Padding(2, 4).Radius(5).AlignItems(ui.Center)
+						if isHov {
+							row.Background(pal.rowSel)
+						}
+						row.Children(func() {
+							ui.Box(c).Size(6.5, 6.5).Radius(3.5).Background(ui.Hex(seg.Color))
+							lbl := ui.Text(c, seg.Label).FontSize(10.5).SingleLine().Grow(1).Basis(0).MinWidth(0)
+							tok := ui.Text(c, usage.FormatTokens(seg.Tokens)).Font(mono).FontSize(10.5).SingleLine()
+							cost := ui.Text(c, usage.FormatUSD(seg.Cost)).Font(mono).FontSize(10.5).SingleLine()
+							if isHov {
+								lbl.FontWeight(600).TextColor(pal.text)
+								tok.FontWeight(600).TextColor(pal.accent)
+								cost.FontWeight(600).TextColor(pal.text)
+							} else {
+								lbl.TextColor(pal.muted)
+								tok.TextColor(pal.muted)
+								cost.TextColor(pal.text)
+							}
+						})
+					}
+					if extraCount > 0 {
+						ui.Row(c).Gap(6).Padding(2, 4).AlignItems(ui.Center).Children(func() {
+							ui.Box(c).Size(6.5, 6.5).Radius(3.5).Background(pal.faint)
+							ui.Text(c, fmt.Sprintf("+%d 其他", extraCount)).FontSize(10).TextColor(pal.faint).SingleLine().Grow(1).Basis(0).MinWidth(0)
+							ui.Text(c, usage.FormatTokens(extraTokens)).Font(mono).FontSize(10).TextColor(pal.faint).SingleLine()
+							ui.Text(c, usage.FormatUSD(extraCost)).Font(mono).FontSize(10).TextColor(pal.faint).SingleLine()
+						})
+					}
+				})
+			}
+		})
 	})
 }
 

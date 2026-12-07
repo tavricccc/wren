@@ -19,6 +19,7 @@ type SettingsHost struct {
 	SetTheme          func(theme string)
 	SetAccent         func(accent string)
 	SetFont           func(font string)
+	SetMonoFont       func(font string)
 	SetNetBits        func(bits bool)
 	OpenAtLogin       func() bool
 	SetOpenAtLogin    func(on bool) error
@@ -34,6 +35,7 @@ type SettingsHost struct {
 
 type settingsState struct {
 	fonts      []string
+	monoFonts  []string
 	recording  bool
 	keyErr     string
 	dirDrafts  map[string]string
@@ -52,6 +54,22 @@ type settingsState struct {
 }
 
 const defaultFontLabel = "預設"
+
+// CollectFontChoices enumerates available proportional and monospace font
+// families for the settings pickers. Safe to call off the main thread.
+func CollectFontChoices() (sansList, monoList []string) {
+	sansList = []string{defaultFontLabel}
+	monoList = []string{defaultFontLabel}
+	for _, f := range ui.FontFamilies() {
+		isMono := f.Monospaced || strings.Contains(strings.ToLower(f.Name), "mono")
+		if isMono {
+			monoList = append(monoList, f.Name)
+		} else {
+			sansList = append(sansList, f.Name)
+		}
+	}
+	return sansList, monoList
+}
 
 func (p *Popup) initSettingsState() {
 	if p.set.dirDrafts == nil {
@@ -117,7 +135,7 @@ func (p *Popup) settingsPage(c *ui.Context) {
 	dark := c.Theme().Dark
 
 	// Header bar: back button + title + transient status badge
-	ui.Row(c).Gap(8).Padding(4, 6).Radius(99).Background(pal.card).Border(1, pal.cardBorder).AlignItems(ui.Center).Children(func() {
+	ui.Row(c).Gap(8).Padding(4, 6).Radius(cardRadius).Background(pal.card).Border(1, pal.cardBorder).AlignItems(ui.Center).Children(func() {
 		back := ui.Row(c.Key("setBack")).Gap(4).Padding(5, 10, 5, 7).Radius(99).AlignItems(ui.Center).Cursor(ui.CursorPointer)
 		if back.Hovered() {
 			back.Background(pal.row)
@@ -181,12 +199,7 @@ func (p *Popup) settingsPage(c *ui.Context) {
 
 			p.settingRow(c, "字體", func() {
 				if p.set.fonts == nil {
-					p.set.fonts = []string{defaultFontLabel}
-					for _, f := range ui.FontFamilies() {
-						if !f.Monospaced {
-							p.set.fonts = append(p.set.fonts, f.Name)
-						}
-					}
+					p.set.fonts, p.set.monoFonts = CollectFontChoices()
 				}
 				cur := prefs.Font
 				if cur == "" {
@@ -200,6 +213,27 @@ func (p *Popup) settingsPage(c *ui.Context) {
 					SetFont(cur)
 					if p.Host.SetFont != nil {
 						p.Host.SetFont(cur)
+					}
+					p.Host.Save()
+				}
+			})
+
+			p.settingRow(c, "等寬字體", func() {
+				if p.set.monoFonts == nil {
+					p.set.fonts, p.set.monoFonts = CollectFontChoices()
+				}
+				cur := prefs.MonoFont
+				if cur == "" {
+					cur = defaultFontLabel
+				}
+				if ui.Select(c.Key("monoFontSel"), &cur, p.set.monoFonts).Width(178).Changed() {
+					if cur == defaultFontLabel {
+						cur = ""
+					}
+					prefs.MonoFont = cur
+					SetMonoFont(cur)
+					if p.Host.SetMonoFont != nil {
+						p.Host.SetMonoFont(cur)
 					}
 					p.Host.Save()
 				}
@@ -393,7 +427,7 @@ func (p *Popup) settingsPage(c *ui.Context) {
 
 func (p *Popup) settingsSection(c *ui.Context, title string, body func()) {
 	pal := p.pal
-	ui.Column(c.Key("sec_"+title)).Gap(8).Padding(12, 14).Radius(18).Background(pal.card).Border(1, pal.cardBorder).Children(func() {
+	ui.Column(c.Key("sec_"+title)).Gap(8).Padding(12, 14).Radius(cardRadius).Background(pal.card).Border(1, pal.cardBorder).Children(func() {
 		p.label(c, title)
 		body()
 	})

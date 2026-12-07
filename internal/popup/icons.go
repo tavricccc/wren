@@ -54,6 +54,75 @@ func newAgentIconCache() *agentIconCache {
 	return &agentIconCache{items: map[string]*loadedAgentIcon{}}
 }
 
+// PreloadedAgentIcons holds agent brand icons decoded off the main thread.
+type PreloadedAgentIcons struct {
+	items map[string]*loadedAgentIcon
+}
+
+// DecodeAllAgentIcons decodes every embedded agent brand icon (SVG/PNG).
+// Safe to call from a background goroutine.
+func DecodeAllAgentIcons() *PreloadedAgentIcons {
+	out := &PreloadedAgentIcons{items: map[string]*loadedAgentIcon{}}
+	entries, err := agentIconFS.ReadDir("agenticons")
+	if err != nil {
+		return out
+	}
+	for _, de := range entries {
+		if de.IsDir() {
+			continue
+		}
+		name := de.Name()
+		var id string
+		isSVG := false
+		switch {
+		case strings.HasSuffix(name, ".svg"):
+			id = strings.TrimSuffix(name, ".svg")
+			isSVG = true
+		case strings.HasSuffix(name, ".png"):
+			id = strings.TrimSuffix(name, ".png")
+		default:
+			continue
+		}
+		if _, exists := out.items[id]; exists && !isSVG {
+			continue // prefer SVG if both exist
+		}
+		data, err := agentIconFS.ReadFile("agenticons/" + name)
+		if err != nil {
+			continue
+		}
+		entry := &loadedAgentIcon{
+			mono: monoIconIDs[id],
+			bg:   iconBgFills[id],
+		}
+		if isSVG {
+			if s, err := ui.ParseSVG(data); err == nil {
+				entry.svg = s
+			}
+		} else {
+			if b, err := ui.DecodeBitmap(data); err == nil {
+				entry.bmp = b
+			}
+		}
+		out.items[id] = entry
+	}
+	return out
+}
+
+// InstallAgentIcons merges pre-decoded agent brand icons on the main thread.
+func (p *Popup) InstallAgentIcons(pre *PreloadedAgentIcons) {
+	if pre == nil {
+		return
+	}
+	if p.agentIcons == nil {
+		p.agentIcons = newAgentIconCache()
+	}
+	for id, entry := range pre.items {
+		if _, ok := p.agentIcons.items[id]; !ok {
+			p.agentIcons.items[id] = entry
+		}
+	}
+}
+
 func (ic *agentIconCache) get(clientID string) *loadedAgentIcon {
 	id := usage.IconID(clientID)
 	if v, ok := ic.items[id]; ok {

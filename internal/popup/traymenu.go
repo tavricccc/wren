@@ -62,7 +62,7 @@ func (m *TrayMenu) View(c *ui.Context) {
 	items := m.items()
 	n := len(items)
 
-	win := c.Root().Background(ui.Transparent).Padding(TrayMenuPad[1], TrayMenuPad[2], TrayMenuPad[3], TrayMenuPad[0])
+	c.Root().Background(ui.Transparent)
 
 	if c.Shortcut(0, ui.KeyEscape) {
 		if m.Close != nil {
@@ -101,20 +101,16 @@ func (m *TrayMenu) View(c *ui.Context) {
 		return
 	}
 
-	root := ui.Column(c).Fill().Padding(6).Gap(2).Background(pal.panel).Radius(TrayMenuRadius).Border(1, pal.edge).
+	root := ui.Column(c).Fill().Padding(6).Gap(2).Background(pal.panel).
 		Font(sans).TextColor(pal.text).FontSize(13)
 	root.Opacity(1 - m.Dim)
-
-	if win.Clicked() && !root.Hovered() && m.Close != nil {
-		m.Close()
-	}
 
 	root.Children(func() {
 		for i, it := range items {
 			if it.Divider {
 				ui.Box(c).Height(1).Margin(3, 8).Background(pal.cardBorder)
 			}
-			row := ui.Row(c.Key("tm_"+strconv.Itoa(i)+"_"+it.ID)).Height(34).PaddingX(10).Gap(9).Radius(13).
+			row := ui.Row(c.Key("tm_"+strconv.Itoa(i)+"_"+it.ID)).Height(34).PaddingX(10).Gap(9).Radius(6).
 				AlignItems(ui.Center).Cursor(ui.CursorPointer)
 			hov := row.Hovered()
 			if hov {

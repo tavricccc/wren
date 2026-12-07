@@ -2,6 +2,7 @@ package popup
 
 import (
 	"fmt"
+	"log"
 	"net/url"
 	"path/filepath"
 	"slices"
@@ -29,31 +30,35 @@ const (
 // Launcher is the search window's state. All fields are used on the main
 // thread.
 type Launcher struct {
-	Index  *launcher.Index
-	Usage  *launcher.Usage
-	Data   func() *monitor.Data // the monitor's latest sample
-	Hide   func()
-	Post   func(func()) // runs fn on the main thread and redraws
-	Resize func(h int)  // asks the window for a content height
+	Index   *launcher.Index
+	Usage   *launcher.Usage
+	Data    func() *monitor.Data // the monitor's latest sample
+	Hide    func()
+	HideNow func()       // immediate hide without fade-out, used on launch
+	Post    func(func()) // runs fn on the main thread and redraws
+	Resize  func(h int)  // asks the window for a content height
 	Look
 
-	query   string
-	built   string // query the rows are for
-	dirty   bool   // rows need building
-	data    *monitor.Data
-	rows    []entry
-	sel     int
-	moved   bool // the selection changed: scroll it into view
-	armed   string
-	armedAt time.Time
-	files   []everything.Hit
-	filesQ  string // query files are for
-	fileErr error
-	errMsg  string
-	icons   *iconCache
-	pal     *palette
-	input   ui.Handle
-	height  int
+	query     string
+	compose   string // what an input method composes, not yet in query
+	built     string // query the rows are for
+	dirty     bool   // rows need building
+	data      *monitor.Data
+	rows      []entry
+	sel       int
+	moved     bool // the selection changed: scroll it into view
+	armed     string
+	armedAt   time.Time
+	files     []everything.Hit
+	filesQ    string // query files are for
+	fileErr   error
+	errMsg    string
+	icons     *iconCache
+	pal       *palette
+	input     ui.Handle
+	wantFocus bool
+	launched  bool // prevents duplicate launches while dismissing
+	height    int
 }
 
 // entry is one result row.
@@ -76,7 +81,9 @@ func NewLauncher() *Launcher { return &Launcher{icons: newIconCache()} }
 // Reset clears the query as the window opens.
 func (l *Launcher) Reset() {
 	l.query, l.built, l.sel, l.armed, l.errMsg, l.dirty = "", "\x00", 0, "", "", true
-	l.files, l.filesQ = nil, ""
+	l.files, l.filesQ, l.compose = nil, "", ""
+	l.wantFocus = true
+	l.launched = false
 	l.height = 0 // report the height again, so the first resize after opening jumps and the next springs
 }
 
@@ -84,16 +91,12 @@ func (l *Launcher) View(c *ui.Context) {
 	l.pal = l.Look.palette(c)
 	l.icons.frame()
 	pal := l.pal
-	win := c.Root().Background(ui.Transparent).Padding(Pad[1], Pad[2], Pad[3], Pad[0]) // the shadow's room
+	c.Root().Background(ui.Transparent)
 	l.refresh()
 	l.keys(c)
 
-	root := ui.Column(c).Background(pal.panel).Radius(Radius).Border(1, pal.edge).Font(sans).TextColor(pal.text).FontSize(13)
+	root := ui.Column(c).Background(pal.panel).Font(sans).TextColor(pal.text).FontSize(13)
 	root.Opacity(1 - l.Dim)
-	// a click on the shadow is a click outside
-	if win.Clicked() && !root.Hovered() && l.Hide != nil {
-		l.Hide()
-	}
 	root.Draw(func(_ *ui.Painter, r ui.Rect) {
 		if h := int(r.H + 0.5); h != l.height && l.Resize != nil {
 			l.height = h
@@ -104,7 +107,7 @@ func (l *Launcher) View(c *ui.Context) {
 		l.searchBar(c)
 		body := ui.Scroll(c.Key("results")).MaxHeight(440).Scrollbars(false).Padding(0, 8, 8)
 		body.Children(func() {
-			if strings.TrimSpace(l.query) == "" {
+			if l.text() == "" {
 				l.recent(c)
 			} else {
 				l.results(c)
@@ -118,12 +121,31 @@ func (l *Launcher) View(c *ui.Context) {
 
 func (l *Launcher) searchBar(c *ui.Context) {
 	pal := l.pal
+	var submitted bool
 	ui.Row(c).Gap(12).AlignItems(ui.Center).Padding(10, 18).Children(func() {
 		ui.Text(c, "⌕").FontSize(20).TextColor(pal.muted)
 		in := ui.TextInputBase(c.Key("q"), &l.query).Bind(&l.input).Grow(1).FontSize(18).
 			Placeholder("搜尋").PlaceholderColor(pal.faint).AutoFocus()
-		_ = in
+		if l.wantFocus {
+			in.Focus()
+			l.wantFocus = false
+		}
+		submitted = in.Submitted()
+		compose := ""
+		if in.Composing() {
+			compose = imeComposition()
+		}
+		if compose != l.compose {
+			l.compose = compose
+			l.refresh()
+		}
 	})
+	if submitted {
+		l.refresh()
+		if l.sel < len(l.rows) {
+			l.activate(l.rows[l.sel])
+		}
+	}
 	if len(l.rows) > 0 {
 		ui.Box(c).Height(1).Background(pal.cardBorder)
 	}
@@ -139,7 +161,7 @@ func (l *Launcher) keys(c *ui.Context) {
 		l.sel = (l.sel + d + n) % n
 		l.moved, l.armed = true, ""
 	}
-	empty := strings.TrimSpace(l.query) == ""
+	empty := l.text() == ""
 	if c.Shortcut(0, ui.KeyDown) {
 		step(map[bool]int{true: gridCols, false: 1}[empty])
 	}
@@ -165,15 +187,30 @@ func (l *Launcher) keys(c *ui.Context) {
 			l.Hide()
 		}
 	}
-	if c.Shortcut(ui.Ctrl, ui.KeyEnter) && l.sel < n && l.rows[l.sel].reveal != nil {
-		l.Hide()
-		l.rows[l.sel].reveal()
-	} else if c.Shortcut(0, ui.KeyEnter) && l.sel < n {
+	ctrlEnter := c.Shortcut(ui.Ctrl, ui.KeyEnter)
+	enter := c.Shortcut(0, ui.KeyEnter)
+	if ctrlEnter && l.sel < n && l.rows[l.sel].reveal != nil && !l.launched {
+		l.launched = true
+		reveal := l.rows[l.sel].reveal
+		l.dismissNow()
+		go reveal()
+	} else if enter && l.sel < n {
 		l.activate(l.rows[l.sel])
 	}
 }
 
+func (l *Launcher) dismissNow() {
+	if l.HideNow != nil {
+		l.HideNow()
+	} else if l.Hide != nil {
+		l.Hide()
+	}
+}
+
 func (l *Launcher) activate(e entry) {
+	if l.launched {
+		return
+	}
 	if e.danger && !(l.armed == e.id && time.Since(l.armedAt) < armFor) {
 		l.armed, l.armedAt = e.id, time.Now()
 		return
@@ -182,14 +219,20 @@ func (l *Launcher) activate(e entry) {
 	if e.open == nil {
 		return
 	}
-	if err := e.open(); err != nil {
-		l.errMsg = err.Error()
-		return
-	}
-	if l.Usage != nil && e.id != "" && !strings.HasPrefix(e.id, "kill:") {
-		l.Usage.Add(e.id)
-	}
-	l.Hide()
+	l.launched = true
+	l.dismissNow()
+	open := e.open
+	usage := l.Usage
+	id := e.id
+	go func() {
+		if err := open(); err != nil {
+			log.Print("launcher open: ", err)
+			return
+		}
+		if usage != nil && id != "" && !strings.HasPrefix(id, "kill:") {
+			usage.Add(id)
+		}
+	}()
 }
 
 // refresh rebuilds the rows when the query, the files or the sample
@@ -199,7 +242,7 @@ func (l *Launcher) refresh() {
 	if l.Data != nil {
 		d = l.Data()
 	}
-	q := strings.TrimSpace(l.query)
+	q := l.text()
 	procMode := strings.HasPrefix(q, ":") || strings.HasPrefix(strings.ToLower(q), "kill ")
 	if q != l.built {
 		l.sel, l.armed, l.errMsg = 0, "", ""
@@ -397,7 +440,7 @@ func (l *Launcher) searchFiles(q string) {
 		time.Sleep(120 * time.Millisecond)
 		var still bool
 		done := make(chan struct{})
-		l.Post(func() { still = strings.TrimSpace(l.query) == q; close(done) })
+		l.Post(func() { still = l.text() == q; close(done) })
 		<-done
 		if !still {
 			return
@@ -405,7 +448,7 @@ func (l *Launcher) searchFiles(q string) {
 		hits, err := everything.Search(q+launcher.FileFilter, 60)
 		hits = launcher.RankFiles(q, hits, maxFiles)
 		l.Post(func() {
-			if strings.TrimSpace(l.query) != q {
+			if l.text() != q {
 				return
 			}
 			l.files, l.fileErr, l.filesQ = hits, err, q
@@ -444,7 +487,7 @@ func (l *Launcher) recent(c *ui.Context) {
 					continue
 				}
 				e := l.rows[i]
-				tile := ui.Column(c.Key("t"+e.id)).Grow(1).Basis(0).MinWidth(0).Gap(6).Padding(10, 4).AlignItems(ui.Center).Radius(12).Cursor(ui.CursorPointer)
+				tile := ui.Column(c.Key("t"+e.id)).Grow(1).Basis(0).MinWidth(0).Gap(6).Padding(10, 4).AlignItems(ui.Center).Radius(cardRadius).Cursor(ui.CursorPointer)
 				if i == l.sel {
 					tile.Background(pal.rowSel)
 					if l.moved {
@@ -475,7 +518,7 @@ func (l *Launcher) results(c *ui.Context) {
 			section = e.section
 			l.sectionLabel(c, section)
 		}
-		row := ui.Row(c.Key("r"+e.id+strconv.Itoa(i))).Gap(12).Padding(7, 12).Radius(10).AlignItems(ui.Center).Cursor(ui.CursorPointer)
+		row := ui.Row(c.Key("r"+e.id+strconv.Itoa(i))).Gap(12).Padding(7, 12).Radius(6).AlignItems(ui.Center).Cursor(ui.CursorPointer)
 		armed := l.armed == e.id && time.Since(l.armedAt) < armFor
 		switch {
 		case i == l.sel && armed:
@@ -626,5 +669,48 @@ func (ic *iconCache) get(c *ui.Context, path string, size float32) *ui.Bitmap {
 	return bmp
 }
 
+// text is the query searched for: what is typed, and what an input method
+// composes after it, so results follow the composition before it commits.
+func (l *Launcher) text() string { return strings.TrimSpace(l.query + l.compose) }
+
 // SetQuery types q, as if the user had.
 func (l *Launcher) SetQuery(q string) { l.query = q }
+
+// RecentIconPaths returns unique icon paths for the launcher's initial recent grid.
+func (l *Launcher) RecentIconPaths() []string {
+	if l.Index == nil {
+		return nil
+	}
+	seen := map[string]bool{}
+	var paths []string
+	for _, r := range l.Index.Search("", gridCols*2) {
+		if p := r.Item.Icon; p != "" && !seen[p] {
+			seen[p] = true
+			paths = append(paths, p)
+		}
+	}
+	return paths
+}
+
+// HasIcon reports whether path's icon at the given DIP size is already cached.
+func (l *Launcher) HasIcon(path string, size float32) bool {
+	if path == "" || l.icons == nil {
+		return true
+	}
+	_, ok := l.icons.bmps[path+"@"+strconv.Itoa(int(size))]
+	return ok
+}
+
+// InstallIcons merges pre-decoded launcher icons for the given DIP size on the main thread.
+func (l *Launcher) InstallIcons(size float32, bmps map[string]*ui.Bitmap) {
+	if l.icons == nil {
+		l.icons = newIconCache()
+	}
+	suffix := "@" + strconv.Itoa(int(size))
+	for path, bmp := range bmps {
+		key := path + suffix
+		if _, ok := l.icons.bmps[key]; !ok {
+			l.icons.bmps[key] = bmp
+		}
+	}
+}

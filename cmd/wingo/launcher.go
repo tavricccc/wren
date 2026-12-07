@@ -26,14 +26,14 @@ func (a *app) makeLauncher() {
 		Panel:         true,
 		Hidden:        true,
 		Frameless:     true,
-		Transparent:   true,
-		DisableShadow: true, // the content draws its own rounded panel
-		Width:         popup.LauncherWidth + padX,
+		Vibrancy:      mygo.VibrancyMica,
+		Width:         popup.LauncherWidth,
 		Height:        120,
 		DisableResize: true,
 		Content:       ui.View(a.lau.View),
 	})
 	a.lau.Hide = func() { a.lmo.hide() }
+	a.lau.HideNow = func() { a.lmo.hideNow() }
 	a.lau.Post = func(fn func()) { mygo.RunOnMain(func() { a.lwin.Update(fn) }) }
 	a.lau.Resize = func(h int) {
 		mygo.RunOnMain(func() { a.lmo.resize(h) })
@@ -56,6 +56,7 @@ func (a *app) reindex() {
 	}
 	a.indexedAt = time.Now()
 	log.Printf("index: %d items in %v", a.index.Len(), time.Since(t).Round(time.Millisecond))
+	a.warmLauncher()
 }
 
 func (a *app) toggleLauncher() { a.lmo.toggle(func() { a.showLauncher("") }) }
@@ -71,7 +72,10 @@ func (a *app) showLauncher(q string) {
 	pt := mygo.Screen.CursorScreenPoint()
 	area := mygo.Screen.DisplayNearestPoint(pt).WorkArea
 	if !a.lwin.IsVisible() {
-		a.lwin.SetPosition(area.X+(area.Width-popup.LauncherWidth)/2-int(popup.Pad[0]), area.Y+area.Height/5-int(popup.Pad[1]))
+		x := area.X + (area.Width-popup.LauncherWidth)/2
+		y := area.Y + area.Height/5
+		a.lmo.setAnchor(x, y, -14)
+		a.lwin.SetPosition(x, y)
 	}
 	a.lmo.show()
 	if time.Since(a.indexedAt) > 5*time.Minute {

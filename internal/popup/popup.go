@@ -66,6 +66,31 @@ type Popup struct {
 
 func New() *Popup { return &Popup{icons: map[string]*ui.Bitmap{}, agentIcons: newAgentIconCache()} }
 
+// HasIcon reports whether path's process icon is already cached.
+func (p *Popup) HasIcon(path string) bool {
+	_, ok := p.icons[path]
+	return ok
+}
+
+// InstallIcons merges pre-decoded process icons on the main thread.
+func (p *Popup) InstallIcons(bmps map[string]*ui.Bitmap) {
+	for path, bmp := range bmps {
+		if _, ok := p.icons[path]; !ok {
+			p.icons[path] = bmp
+		}
+	}
+}
+
+// PreloadFonts caches the enumerated font family lists for the settings page.
+func (p *Popup) PreloadFonts(fonts, monoFonts []string) {
+	if p.set.fonts == nil && len(fonts) > 0 {
+		p.set.fonts = fonts
+	}
+	if p.set.monoFonts == nil && len(monoFonts) > 0 {
+		p.set.monoFonts = monoFonts
+	}
+}
+
 // Reset clears transient state as the popup opens.
 func (p *Popup) Reset() {
 	p.hasSel, p.armed, p.filter, p.errMsg = false, "", "", ""
@@ -89,7 +114,7 @@ func (p *Popup) View(c *ui.Context) {
 	p.pal = p.Look.palette(c)
 	p.loads = 0
 	pal := p.pal
-	win := c.Root().Background(ui.Transparent).Padding(Pad[1], Pad[2], Pad[3], Pad[0]) // the shadow's room
+	c.Root().Background(ui.Transparent)
 
 	if c.Shortcut(ui.Ctrl, ui.KeyComma) {
 		if p.inSettings {
@@ -138,12 +163,8 @@ func (p *Popup) View(c *ui.Context) {
 		c.Invalidate()
 	}
 
-	root := ui.Box(c).Fill().Background(pal.panel).Radius(Radius).Border(1, pal.edge).Clip().Font(sans).TextColor(pal.text).FontSize(12)
+	root := ui.Box(c).Fill().Background(pal.panel).Clip().Font(sans).TextColor(pal.text).FontSize(12)
 	root.Opacity(1 - p.Dim)
-	// a click on the shadow is a click outside
-	if win.Clicked() && !root.Hovered() && p.Close != nil {
-		p.Close()
-	}
 	root.Children(func() {
 		if sk >= 1 {
 			if p.inSettings {
@@ -196,43 +217,15 @@ func (p *Popup) mainPage(c *ui.Context) {
 func (p *Popup) card(c *ui.Context, grow float32) ui.Element {
 	pal := p.pal
 	return ui.Column(c).Grow(grow).Basis(0).MinWidth(0).Gap(8).Padding(12, 12, 8, 14).
-		Radius(18).Background(pal.card).Border(1, pal.cardBorder)
+		Radius(cardRadius).Background(pal.card).Border(1, pal.cardBorder)
 }
 
 func (p *Popup) label(c *ui.Context, s string) {
-	ui.Text(c, strings.ToUpper(s)).FontSize(11).FontWeight(600).TextColor(p.pal.muted)
+	ui.Text(c, s).FontSize(11.5).FontWeight(500).TextColor(p.pal.muted)
 }
 
 func (p *Popup) chip(c *ui.Context, s string, fg, bg ui.Color) {
-	ui.Text(c, s).Font(mono).FontSize(11).TextColor(fg).Background(bg).Radius(99).Padding(2, 7).SingleLine()
-}
-
-// ring draws a percentage as an arc, with the figure in it.
-func (p *Popup) ring(c *ui.Context, v float64, col ui.Color) {
-	pal := p.pal
-	frac := float32(max(0, min(v, 100)) / 100)
-	ui.Box(c).Size(52, 52).Center().Draw(func(pt *ui.Painter, r ui.Rect) {
-		cx, cy, rad := r.X+r.W/2, r.Y+r.H/2, float32(21)
-		var track ui.Path
-		track.Circle(cx, cy, rad)
-		pt.StrokePath(&track, 6, pal.track)
-		if frac > 0.005 {
-			var arc ui.Path
-			n := max(2, int(64*frac))
-			for i := 0; i <= n; i++ {
-				a := -math.Pi/2 + 2*math.Pi*float64(frac)*float64(i)/float64(n)
-				x, y := cx+rad*float32(math.Cos(a)), cy+rad*float32(math.Sin(a))
-				if i == 0 {
-					arc.MoveTo(x, y)
-				} else {
-					arc.LineTo(x, y)
-				}
-			}
-			pt.StrokePath(&arc, 6, col)
-		}
-	}).Children(func() {
-		ui.Text(c, fmt.Sprintf("%.0f%%", v)).FontSize(13).FontWeight(600)
-	})
+	ui.Text(c, s).Font(mono).FontSize(11).TextColor(fg).Background(bg).Radius(6).Padding(2, 7).SingleLine()
 }
 
 // procRow is one process in a resource list: icon, name, bar, value; on
@@ -374,45 +367,66 @@ func (p *Popup) list(c *ui.Context, key string, rows []*proc.Process, value func
 	})
 }
 
-// stat is the small card of one resource: ring, name and chips.
-func (p *Popup) stat(c *ui.Context, key, name string, v float64, chips func()) {
+// stat is a compact metric card for one resource (Option A): label + optional
+// temperature badge on top, large percentage, sleek 4px progress bar, and a
+// subtle sub-detail line below.
+func (p *Popup) stat(c *ui.Context, key, name string, v float64, tempVal float64, tempCol ui.Color, sub string) {
 	pal := p.pal
-	ui.Column(c.Key(key)).Grow(1).Basis(0).MinWidth(0).Gap(6).Padding(12, 6).AlignItems(ui.Center).Justify(ui.Start).
-		Radius(18).Background(pal.card).Border(1, pal.cardBorder).Children(func() {
-		p.ring(c, v, pal.load(v))
-		p.label(c, name)
-		ui.Column(c).Gap(4).AlignItems(ui.Center).Children(chips)
-	})
-}
-
-func (p *Popup) temp(c *ui.Context, v float64, col ui.Color) {
-	if v > 0 {
-		p.chip(c, fmt.Sprintf("%.0f°C", v), col, col.Alpha(0.14))
+	barCol := pal.load(v)
+	valCol := pal.text
+	if v >= 60 {
+		valCol = barCol
 	}
+	ui.Column(c.Key(key)).Grow(1).Basis(0).MinWidth(0).Gap(6).Padding(10, 11).
+		Radius(cardRadius).Background(pal.card).Border(1, pal.cardBorder).Children(func() {
+		ui.Row(c).Height(18).AlignItems(ui.Center).Children(func() {
+			p.label(c, name)
+			ui.Spacer(c)
+			if tempVal > 0 {
+				ui.Text(c, fmt.Sprintf("%.0f°C", tempVal)).Font(mono).FontSize(10.5).FontWeight(500).
+					TextColor(tempCol).Background(tempCol.Alpha(0.14)).Radius(5).Padding(1, 5).SingleLine()
+			}
+		})
+		ui.Row(c).Gap(1).AlignItems(ui.Baseline).Children(func() {
+			ui.Text(c, fmt.Sprintf("%.0f", v)).FontSize(22).FontWeight(700).TextColor(valCol).SingleLine()
+			ui.Text(c, "%").FontSize(12).FontWeight(500).TextColor(valCol.Alpha(0.65)).SingleLine()
+		})
+		frac := float32(max(0, min(v, 100)))
+		if frac > 0 && frac < 2 {
+			frac = 2
+		}
+		ui.Box(c).Height(4).Radius(2).Background(pal.track).Children(func() {
+			if frac > 0 {
+				ui.Box(c).Height(4).WidthPercent(frac).Radius(2).Background(barCol)
+			}
+		})
+		if sub != "" {
+			ui.Text(c, sub).Font(mono).FontSize(10.5).TextColor(pal.muted).SingleLine()
+		}
+	})
 }
 
 func (p *Popup) stats(c *ui.Context) {
 	pal, st := p.pal, p.Data.Sys
 	ui.Row(c).Gap(8).AlignItems(ui.Stretch).Children(func() {
-		p.stat(c, "cpu", "CPU", st.CPU, func() {
-			p.temp(c, st.CPUTemp, pal.cpuTemp(st.CPUTemp))
-			if st.CPUMHz > 0 {
-				p.chip(c, fmt.Sprintf("%.1fGHz", st.CPUMHz/1000), pal.text, pal.chip)
-			}
-		})
+		cpuSub := ""
+		if st.CPUMHz > 0 {
+			cpuSub = fmt.Sprintf("%.1f GHz", st.CPUMHz/1000)
+		}
+		p.stat(c, "cpu", "CPU", st.CPU, st.CPUTemp, pal.cpuTemp(st.CPUTemp), cpuSub)
+
 		used := 0.0
 		if st.MemTotal > 0 {
 			used = 100 * float64(st.MemUsed) / float64(st.MemTotal)
 		}
-		p.stat(c, "ram", "RAM", used, func() {
-			p.chip(c, fmt.Sprintf("%s/%s", trim(float64(st.MemUsed)/(1<<30)), bytesShort(float64(st.MemTotal))), pal.text, pal.chip)
-		})
-		p.stat(c, "gpu", "GPU", st.GPU, func() {
-			p.temp(c, st.GPUTemp, pal.gpuTemp(st.GPUTemp))
-			if st.VRAMTotal > 0 {
-				p.chip(c, fmt.Sprintf("%s/%s", trim(float64(st.VRAMUsed)/(1<<30)), bytesShort(float64(st.VRAMTotal))), pal.text, pal.chip)
-			}
-		})
+		ramSub := fmt.Sprintf("%s / %s", trim(float64(st.MemUsed)/(1<<30)), bytesShort(float64(st.MemTotal)))
+		p.stat(c, "ram", "RAM", used, 0, ui.Color{}, ramSub)
+
+		gpuSub := ""
+		if st.VRAMTotal > 0 {
+			gpuSub = fmt.Sprintf("%s / %s", trim(float64(st.VRAMUsed)/(1<<30)), bytesShort(float64(st.VRAMTotal)))
+		}
+		p.stat(c, "gpu", "GPU", st.GPU, st.GPUTemp, pal.gpuTemp(st.GPUTemp), gpuSub)
 	})
 }
 
@@ -440,11 +454,11 @@ func (p *Popup) procCard(c *ui.Context) {
 	}
 	m := ms[p.sort]
 	ui.Column(c.Key("procs")).Height(procH).Gap(8).Padding(10, 12, 8, 12).
-		Radius(18).Background(pal.card).Border(1, pal.cardBorder).Children(func() {
+		Radius(cardRadius).Background(pal.card).Border(1, pal.cardBorder).Children(func() {
 		ui.Row(c).Gap(2).AlignItems(ui.Center).Children(func() {
 			ui.Box(c).Grow(1).PaddingX(2).Children(func() { p.label(c, "Processes") })
 			for i, name := range sorts {
-				pill := ui.Text(c.Key("sort"+name), name).FontSize(11).FontWeight(500).Padding(3, 8).Radius(99).Cursor(ui.CursorPointer)
+				pill := ui.Text(c.Key("sort"+name), name).FontSize(11).FontWeight(500).Padding(3, 8).Radius(6).Cursor(ui.CursorPointer)
 				switch {
 				case p.sort == i:
 					pill.Background(pal.rowSel)
@@ -472,16 +486,16 @@ func (p *Popup) procCard(c *ui.Context) {
 	})
 }
 
-// rates are the network and disk cards: two rates each.
+// rates are the network and disk cards: two compact rate rows each.
 func (p *Popup) rates(c *ui.Context) {
 	pal, st := p.pal, p.Data.Sys
 	ui.Row(c).Gap(8).AlignItems(ui.Stretch).Children(func() {
 		for _, r := range []struct {
 			name, a, b string
 			av, bv     float64
-		}{{"Network", "↓", "↑", st.NetDown, st.NetUp}, {"Disk", "R", "W", st.DiskRead, st.DiskWrite}} {
-			ui.Column(c.Key(r.name)).Grow(1).Basis(0).MinWidth(0).Gap(6).Padding(12, 14).
-				Radius(18).Background(pal.card).Border(1, pal.cardBorder).Children(func() {
+		}{{"Network", "↓ 下載", "↑ 上傳", st.NetDown, st.NetUp}, {"Disk", "讀取", "寫入", st.DiskRead, st.DiskWrite}} {
+			ui.Column(c.Key(r.name)).Grow(1).Basis(0).MinWidth(0).Gap(5).Padding(9, 12).
+				Radius(cardRadius).Background(pal.card).Border(1, pal.cardBorder).Children(func() {
 				p.label(c, r.name)
 				for _, x := range []struct {
 					l string
@@ -491,10 +505,11 @@ func (p *Popup) rates(c *ui.Context) {
 					if r.name == "Network" {
 						n, u = netRate(x.v)
 					}
-					ui.Row(c).Gap(5).AlignItems(ui.Baseline).Font(mono).Children(func() {
-						ui.Text(c, x.l).Width(12).TextColor(pal.muted)
-						ui.Text(c, n).FontSize(17).FontWeight(600)
-						ui.Text(c, u).FontSize(11).TextColor(pal.muted)
+					ui.Row(c).Gap(3).AlignItems(ui.Baseline).Children(func() {
+						ui.Text(c, x.l).FontSize(11).TextColor(pal.muted).SingleLine()
+						ui.Spacer(c)
+						ui.Text(c, n).Font(mono).FontSize(13).FontWeight(600).SingleLine()
+						ui.Text(c, u).Font(mono).FontSize(10.5).TextColor(pal.muted).SingleLine()
 					})
 				}
 			})
@@ -521,7 +536,7 @@ func (p *Popup) drive(c *ui.Context, d sys.Drive) {
 	})
 }
 
-var views = []string{"Monitor", "用量", "Agents", "Ports"}
+var views = []string{"Monitor", "Usage", "Agents", "Ports"}
 
 // tabs are the four pills at the top.
 func (p *Popup) tabs(c *ui.Context) {
@@ -550,17 +565,17 @@ func (p *Popup) tabs(c *ui.Context) {
 		c.Invalidate()
 	}
 	const pad, gap = 4, 3
-	bar := ui.Row(c).Gap(gap).Padding(pad).Radius(99).Background(pal.card).Border(1, pal.cardBorder)
+	bar := ui.Row(c).Gap(gap).Padding(pad).Radius(cardRadius).Background(pal.card).Border(1, pal.cardBorder)
 	if !p.hasSel {
 		pos := float32(p.tabPos)
 		bar.Draw(func(pt *ui.Painter, r ui.Rect) {
 			w := (r.W - 2*pad - gap*float32(len(views)-1)) / float32(len(views))
-			pt.Fill(ui.Rect{X: r.X + pad + pos*(w+gap), Y: r.Y + pad, W: w, H: r.H - 2*pad}, pal.rowSel, (r.H-2*pad)/2)
+			pt.Fill(ui.Rect{X: r.X + pad + pos*(w+gap), Y: r.Y + pad, W: w, H: r.H - 2*pad}, pal.rowSel, 6)
 		})
 	}
 	bar.Children(func() {
 		for i, name := range views {
-			pill := ui.Row(c.Key("view"+name)).Grow(1).Basis(0).Gap(4).Justify(ui.Center).AlignItems(ui.Center).Padding(6, 4).Radius(99).Cursor(ui.CursorPointer)
+			pill := ui.Row(c.Key("view"+name)).Grow(1).Basis(0).Gap(4).Justify(ui.Center).AlignItems(ui.Center).Padding(6, 4).Radius(6).Cursor(ui.CursorPointer)
 			active := p.view == i && !p.hasSel
 			if !active && pill.Hovered() {
 				pill.Background(pal.row)
@@ -588,7 +603,7 @@ func (p *Popup) monitorCard(c *ui.Context) {
 		p.stats(c)
 		p.rates(c)
 		p.procCard(c)
-		ui.Column(c.Key("drives")).Gap(10).Padding(12, 14).Radius(18).Background(pal.card).Border(1, pal.cardBorder).Children(func() {
+		ui.Column(c.Key("drives")).Gap(10).Padding(12, 14).Radius(cardRadius).Background(pal.card).Border(1, pal.cardBorder).Children(func() {
 			p.label(c, "Drives")
 			for _, d := range p.Data.Sys.Drives {
 				p.drive(c, d)
@@ -597,7 +612,7 @@ func (p *Popup) monitorCard(c *ui.Context) {
 	})
 }
 
-const procH = 300
+const procH = 356
 
 func (p *Popup) filterBar(c *ui.Context) {
 	pal := p.pal
@@ -606,7 +621,7 @@ func (p *Popup) filterBar(c *ui.Context) {
 		placeholder = "過濾模型、子 Agent、日期…"
 	}
 	ui.Row(c).Gap(6).AlignItems(ui.Stretch).Children(func() {
-		ui.Row(c).Grow(1).Basis(0).MinWidth(0).Gap(8).Padding(7, 12).Radius(16).Background(pal.card).Border(1, pal.cardBorder).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Grow(1).Basis(0).MinWidth(0).Gap(8).Padding(7, 12).Radius(cardRadius).Background(pal.card).Border(1, pal.cardBorder).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, "⌕").TextColor(pal.muted).FontSize(14)
 			in := ui.TextInputBase(c.Key("filter"), &p.filter).Bind(&p.filterIn).Grow(1).FontSize(12.5).
 				Placeholder(placeholder).Label("過濾")
@@ -615,14 +630,14 @@ func (p *Popup) filterBar(c *ui.Context) {
 				ui.Text(c, p.errMsg).FontSize(11).TextColor(pal.danger).SingleLine().MaxWidth(220)
 				c.After(5 * time.Second)
 			} else if p.filter != "" {
-				clr := ui.Text(c.Key("clrFilter"), "Esc").Font(mono).FontSize(10.5).TextColor(pal.muted).Background(pal.chip).Radius(6).Padding(1, 6).Cursor(ui.CursorPointer)
+				clr := ui.Text(c.Key("clrFilter"), "Esc").Font(mono).FontSize(10.5).TextColor(pal.muted).Background(pal.chip).Radius(5).Padding(1, 6).Cursor(ui.CursorPointer)
 				if clr.Clicked() {
 					p.filter = ""
 				}
 			}
 		})
 
-		gear := ui.Box(c.Key("openSettings")).Size(36, 36).Radius(16).Background(pal.card).Border(1, pal.cardBorder).Center().Cursor(ui.CursorPointer).Tooltip("設定 (Ctrl+,)")
+		gear := ui.Box(c.Key("openSettings")).Size(36, 36).Radius(cardRadius).Background(pal.card).Border(1, pal.cardBorder).Center().Cursor(ui.CursorPointer).Tooltip("設定 (Ctrl+,)")
 		if gear.Hovered() {
 			gear.Background(pal.rowSel)
 		}

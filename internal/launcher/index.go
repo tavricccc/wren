@@ -83,7 +83,6 @@ func (x *Index) Build() error {
 		if strings.Contains(a.ID, `\`) {
 			base := filepath.Base(a.ID)
 			aliases = append(aliases, strings.TrimSuffix(base, filepath.Ext(base)))
-			it.Sub = base
 		}
 		for _, s := range byDisplay[key] {
 			if s.stem != "" && !strings.EqualFold(s.stem, a.Name) {
@@ -92,9 +91,6 @@ func (x *Index) Build() error {
 			if s.target != "" {
 				base := filepath.Base(s.target)
 				aliases = append(aliases, strings.TrimSuffix(base, filepath.Ext(base)))
-				if it.Sub == "" {
-					it.Sub = base
-				}
 			}
 		}
 		if fam, _, ok := strings.Cut(a.ID, "!"); ok {
@@ -103,9 +99,6 @@ func (x *Index) Build() error {
 			fam = fam[strings.LastIndexByte(fam, '.')+1:]
 			fam = strings.TrimPrefix(fam, "Windows")
 			aliases = append(aliases, fam)
-			if it.Sub == "" {
-				it.Sub = "App"
-			}
 		}
 		it.setNames(aliases)
 		items = append(items, it)

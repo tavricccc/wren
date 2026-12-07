@@ -45,6 +45,9 @@ func (a *app) makeSettingsHost() *popup.SettingsHost {
 		SetFont: func(font string) {
 			popup.SetFont(font)
 		},
+		SetMonoFont: func(font string) {
+			popup.SetMonoFont(font)
+		},
 		SetNetBits: func(bits bool) {
 			popup.NetBits = bits
 		},
