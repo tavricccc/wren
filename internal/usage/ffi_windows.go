@@ -41,6 +41,8 @@ var (
 	procSetExtraScanPaths        *windows.LazyProc
 	procSetKeychainConsent       *windows.LazyProc
 	procSetAntigravityRemoteFall *windows.LazyProc
+	procSetAntigravityLocalIDE   *windows.LazyProc
+	procSetCursorQuota           *windows.LazyProc
 )
 
 // ErrUnavailable means tb_core_ffi.dll could not be located or loaded.
@@ -110,6 +112,8 @@ func initDLL() error {
 		procSetExtraScanPaths = dll.NewProc("tb_set_extra_scan_paths")
 		procSetKeychainConsent = dll.NewProc("tb_set_keychain_consent")
 		procSetAntigravityRemoteFall = dll.NewProc("tb_set_antigravity_remote_fallback")
+		procSetAntigravityLocalIDE = dll.NewProc("tb_set_antigravity_local_ide_rpc")
+		procSetCursorQuota = dll.NewProc("tb_set_cursor_quota")
 	})
 	return dllErr
 }
@@ -413,18 +417,38 @@ func SetKeychainConsent(grants map[string]bool) error {
 	return err
 }
 
-// SetAntigravityRemoteFallback allows or forbids Antigravity's remote OAuth/agy fallback.
+// SetAntigravityRemoteFallback allows or forbids the primary Antigravity
+// card's OAuth routes (Tier 2): oauth_creds.json, token refresh and Google's
+// Code Assist endpoints. The agy CLI route (Tier 0) is never gated.
 func SetAntigravityRemoteFallback(allowed bool) error {
+	return setFlag(procSetAntigravityRemoteFall, "allowed", allowed)
+}
+
+// SetAntigravityLocalIDE allows or forbids the primary Antigravity card's
+// local IDE route (Tier 1): the running IDE's loopback language-server RPC,
+// tried before agy while on.
+func SetAntigravityLocalIDE(allowed bool) error {
+	return setFlag(procSetAntigravityLocalIDE, "allowed", allowed)
+}
+
+// SetCursorQuota turns the Cursor quota provider on or off. The engine keeps
+// it in memory only, off at every launch.
+func SetCursorQuota(enabled bool) error {
+	return setFlag(procSetCursorQuota, "enabled", enabled)
+}
+
+// setFlag calls a one-bool setter export with {"<field>":bool}.
+func setFlag(proc *windows.LazyProc, field string, on bool) error {
 	if err := initDLL(); err != nil {
 		return err
 	}
-	raw := `{"allowed":false}`
-	if allowed {
-		raw = `{"allowed":true}`
+	raw, err := json.Marshal(map[string]bool{field: on})
+	if err != nil {
+		return err
 	}
-	jb, jp := cstrNonNull(raw)
-	r, _, _ := procSetAntigravityRemoteFall.Call(jp)
+	jb, jp := cstrNonNull(string(raw))
+	r, _, _ := proc.Call(jp)
 	runtime.KeepAlive(jb)
-	_, err := decodeEnvelope[json.RawMessage](takeCString(r))
+	_, err = decodeEnvelope[json.RawMessage](takeCString(r))
 	return err
 }

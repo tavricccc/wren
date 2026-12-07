@@ -169,3 +169,20 @@ func TestAnalyticsAndPace(t *testing.T) {
 		t.Fatalf("expected 超前 10%%, got %q", pace.Label())
 	}
 }
+
+func TestQuotaSwitches(t *testing.T) {
+	if !Available() {
+		t.Skip("tb_core_ffi.dll not available")
+	}
+	for _, on := range []bool{true, false} {
+		if err := SetCursorQuota(on); err != nil {
+			t.Fatalf("SetCursorQuota(%v): %v", on, err)
+		}
+		if err := SetAntigravityLocalIDE(on); err != nil {
+			t.Fatalf("SetAntigravityLocalIDE(%v): %v", on, err)
+		}
+		if err := SetAntigravityRemoteFallback(on); err != nil {
+			t.Fatalf("SetAntigravityRemoteFallback(%v): %v", on, err)
+		}
+	}
+}

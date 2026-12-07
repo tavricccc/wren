@@ -576,7 +576,7 @@ func (p *Popup) overviewLimitsCard(c *ui.Context, snap *usage.Snapshot, sel []st
 		}
 
 		if shown == 0 {
-			ui.Text(c, "未偵測到已登入的 OAuth 額度來源（Claude / Codex / Antigravity / Grok）").FontSize(11.5).TextColor(pal.faint)
+			ui.Text(c, "未偵測到已登入的額度來源（Claude / Codex / Antigravity / Grok / Cursor）").FontSize(11.5).TextColor(pal.faint)
 		}
 	})
 }
@@ -594,12 +594,15 @@ func (p *Popup) agentQuotaBlock(c *ui.Context, idx int, agent usage.AgentUsageSn
 			if agent.AccountKey != "" {
 				if agent.AccountKey == "claude-desktop" {
 					title += " (Desktop)"
-				} else {
+				} else if !opaqueAccountKey(agent.AccountKey) {
 					title += " (" + filepath.Base(agent.AccountKey) + ")"
 				}
 			}
 			ui.Text(c, title).FontSize(12.5).FontWeight(600).SingleLine().Grow(1).MinWidth(0)
 			badge := strings.ToUpper(agent.Source)
+			if agent.Source == "cursor-needs-key" {
+				badge = "CURSOR"
+			}
 			if agent.Identity != nil && agent.Identity.Plan != "" {
 				badge = agent.Identity.Plan
 			}
@@ -700,11 +703,31 @@ func (p *Popup) agentQuotaBlock(c *ui.Context, idx int, agent usage.AgentUsageSn
 	})
 }
 
+// opaqueAccountKey reports whether key is an engine digest (64 hex), which
+// says nothing to the user; the card's email tells such accounts apart.
+func opaqueAccountKey(key string) bool {
+	if len(key) != 64 {
+		return false
+	}
+	for _, r := range key {
+		if !strings.ContainsRune("0123456789abcdef", r) {
+			return false
+		}
+	}
+	return true
+}
+
 func localizeQuotaError(msg string) string {
 	l := strings.ToLower(msg)
 	switch {
 	case strings.Contains(l, "antigravity isn't running"):
-		return "Antigravity 未執行；開啟後自動讀取，或到「設定 → Agent 資料來源」啟用離線讀取。"
+		return "Antigravity 未執行；開啟後自動讀取，或安裝 agy CLI。"
+	case strings.Contains(l, "antigravity cli (agy) was not found"):
+		return "找不到 agy CLI。安裝並登入 agy，或到「設定 → 額度來源」開啟讀取執行中的 IDE。"
+	case strings.Contains(l, "antigravity cli is not signed in"):
+		return "agy CLI 尚未登入。登入 agy，或到「設定 → 額度來源」開啟讀取執行中的 IDE。"
+	case strings.Contains(l, "cursor sign-in is encrypted"):
+		return "Cursor 的登入已加密儲存，目前無法讀取。"
 	case strings.Contains(l, "rate limited"):
 		return "OAuth 額度查詢暫時受限（429），稍後會自動重試。"
 	case strings.Contains(l, "usage request failed"):

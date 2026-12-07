@@ -20,6 +20,8 @@ func (a *app) dataConfig() usage.DataConfig {
 		ExtraDirs:         extra,
 		ClaudeConfigDir:   a.prefs.ClaudeConfigDirs,
 		AntigravityRemote: a.prefs.AntigravityRemote,
+		AntigravityIDE:    a.prefs.AntigravityIDE,
+		CursorQuota:       a.prefs.CursorQuota,
 	}
 }
 
