@@ -496,9 +496,9 @@ func (p *Popup) monitorTiles(c *ui.Context) {
 		}
 		p.loadTile(c, "gpu", "GPU", st.GPU, st.GPUTemp, pal.gpuTemp(st.GPUTemp), gpuSub)
 		divider()
-		p.rateTile(c, "net", "網路", "↓", "↑", st.NetDown, st.NetUp, true)
+		p.rateTile(c, "net", "網路", "下載", "上傳", st.NetDown, st.NetUp, true)
 		divider()
-		p.rateTile(c, "disk", "磁碟", "讀", "寫", st.DiskRead, st.DiskWrite, false)
+		p.rateTile(c, "disk", "磁碟", "寫入", "讀取", st.DiskWrite, st.DiskRead, false)
 	})
 }
 
@@ -538,25 +538,24 @@ func (p *Popup) loadTile(c *ui.Context, key, name string, v, temp float64, tempC
 	})
 }
 
-// rateTile is a pair of rates, in and out.
+// rateTile is a pair of rates: the one that matters large, the other as a note.
 func (p *Popup) rateTile(c *ui.Context, key, name, a, b string, av, bv float64, net bool) {
 	pal := p.pal
-	ui.Column(c.Key(key)).Grow(1).Basis(0).MinWidth(0).Gap(8).Padding(14, 18, 16).Children(func() {
-		ui.Row(c).Height(18).AlignItems(ui.Center).Children(func() { p.label(c, name) })
-		for _, x := range []struct {
-			l string
-			v float64
-		}{{a, av}, {b, bv}} {
-			n, u := rate(x.v)
-			if net {
-				n, u = netRate(x.v)
-			}
-			ui.Row(c).Gap(4).AlignItems(ui.Baseline).Children(func() {
-				ui.Text(c, x.l).Width(16).FontSize(12).TextColor(pal.faint).SingleLine()
-				ui.Text(c, n).FontFeatures("tnum").FontSize(18).FontWeight(600).SingleLine()
-				ui.Text(c, u).FontFeatures("tnum").FontSize(11.5).TextColor(pal.muted).SingleLine()
-			})
+	fmtRate := func(v float64) (string, string) {
+		if net {
+			return netRate(v)
 		}
+		return rate(v)
+	}
+	ui.Column(c.Key(key)).Grow(1).Basis(0).MinWidth(0).Gap(6).Padding(14, 18, 16).Children(func() {
+		ui.Row(c).Height(18).AlignItems(ui.Center).Children(func() { p.label(c, name) })
+		n, u := fmtRate(av)
+		ui.Row(c).Gap(3).AlignItems(ui.Baseline).Children(func() {
+			ui.Text(c, n).FontSize(26).FontWeight(600).FontFeatures("tnum").SingleLine()
+			ui.Text(c, u+" "+a).FontFeatures("tnum").FontSize(13).FontWeight(500).TextColor(pal.muted).SingleLine()
+		})
+		n, u = fmtRate(bv)
+		ui.Text(c, b+" "+n+" "+u).FontFeatures("tnum").FontSize(11.5).TextColor(pal.muted).SingleLine()
 	})
 }
 
