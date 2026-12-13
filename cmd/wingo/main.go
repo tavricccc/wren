@@ -43,11 +43,8 @@ type app struct {
 	index     *launcher.Index
 	usage     *launcher.Usage
 	indexedAt time.Time
-	pmo, lmo  *motion      // the popup's and the launcher's comings and goings
-	tmo       *motion      // the tray menu's comings and goings
-	dwin      *mygo.Window // the usage dashboard, hidden while closed
-	dash      *popup.Dashboard
-	dmo       *motion
+	pmo, lmo  *motion // the popup's and the launcher's comings and goings
+	tmo       *motion // the tray menu's comings and goings
 	warm      warmupState
 }
 
@@ -56,6 +53,7 @@ func (a *app) showPopup() {
 	a.lmo.hide()
 	a.panel.Update(func() {
 		a.pop.Reset()
+		a.pop.SetExpanded(false, true)
 		a.pop.Data = a.data
 		a.pop.Usage = a.usageSnap
 	})
@@ -101,8 +99,19 @@ func (a *app) place() {
 	if os.Getenv("WINGO_DEBUG") != "" {
 		log.Printf("place anchor=%+v area=%+v bounds=%+v -> %d,%d", anchor, area, b, x, y)
 	}
-	a.pmo.setAnchor(x, y, slideDY)
-	a.panel.SetPosition(x-int(popup.PopupShell.Pad[0]), y-int(popup.PopupShell.Pad[1]))
+	// The window has room for the expanded panel, which grows from the
+	// collapsed one away from the tray: up and left, or down and left.
+	fx := x + b.Width - popup.FullWidth
+	fy := y
+	if slideDY > 0 {
+		fy = y + b.Height - popup.FullHeight
+	}
+	fx = max(area.X+gap, min(fx, area.X+area.Width-popup.FullWidth-gap))
+	fy = max(area.Y+gap, min(fy, area.Y+area.Height-popup.FullHeight-gap))
+	cx, cy := x-fx, y-fy
+	a.panel.Update(func() { a.pop.CompactAt = ui.Point{X: float32(cx), Y: float32(cy)} })
+	a.pmo.setAnchor(fx, fy, slideDY)
+	a.panel.SetPosition(fx-int(popup.PopupShell.Pad[0]), fy-int(popup.PopupShell.Pad[1]))
 	if os.Getenv("WINGO_DEBUG") != "" {
 		d := mygo.Screen.DisplayNearestPoint(pt)
 		log.Printf("display %+v after=%+v", d, a.panel.Bounds())
@@ -149,7 +158,20 @@ func (a *app) showTrayMenu() {
 
 func (a *app) makePanel() {
 	a.pop.Host = a.makeSettingsHost()
-	a.pop.OnDashboard = func() { a.showDashboard() }
+	a.pop.Dash = popup.NewDashboard()
+	a.pop.Dash.OnRefresh = func() {
+		if a.usageSvc != nil {
+			a.usageSvc.RefreshNow()
+		}
+	}
+	// Only the panel takes the mouse; around it, clicks reach what is behind.
+	a.pop.OnPanel = func(r ui.Rect) {
+		sh := popup.PopupShell
+		a.panel.SetInputRegion([]mygo.Rectangle{{
+			X: int(sh.Pad[0] + r.X), Y: int(sh.Pad[1] + r.Y), Width: int(r.W + 0.5), Height: int(r.H + 0.5),
+		}})
+	}
+	a.pop.OnExpand = func(bool) { a.syncUsageShown() }
 	a.pop.OnUsageRefresh = func() {
 		if a.usageSvc != nil {
 			a.usageSvc.RefreshNow()
@@ -162,8 +184,8 @@ func (a *app) makePanel() {
 		Frameless:     true,
 		Transparent:   true,
 		DisableShadow: true, // the panel draws its own, round as its corners
-		Width:         popup.Width + popup.PopupShell.PadX(),
-		Height:        popup.Height + popup.PopupShell.PadY(),
+		Width:         popup.FullWidth + popup.PopupShell.PadX(),
+		Height:        popup.FullHeight + popup.PopupShell.PadY(),
 		DisableResize: true,
 		Content:       ui.View(a.pop.View),
 	})
@@ -186,7 +208,7 @@ func (a *app) makeTrayMenu() {
 	a.trayMenu.Accent = a.pop.Accent
 	a.trayMenu.Close = func() { a.tmo.hide() }
 	a.trayMenu.OnMonitor = func() { a.showPopup() }
-	a.trayMenu.OnUsage = func() { a.showDashboard() }
+	a.trayMenu.OnUsage = func() { a.showUsage() }
 	a.trayMenu.OnLauncher = func() { a.showLauncher("") }
 	a.trayMenu.OnSettings = func() { a.showSettings() }
 	a.trayMenu.OnQuit = func() { mygo.App.Quit() }
@@ -230,7 +252,7 @@ func (a *app) ready() {
 	a.makePanel()
 	a.makeLauncher()
 	a.makeTrayMenu()
-	a.pmo = newMotion(a.panel, &a.pop.Look, popup.PopupShell, popup.Width)
+	a.pmo = newMotion(a.panel, &a.pop.Look, popup.PopupShell, popup.FullWidth)
 	a.lmo = newMotion(a.lwin, &a.lau.Look, popup.LauncherShell, popup.LauncherWidth)
 	a.tmo = newMotion(a.trayWin, &a.trayMenu.Look, popup.TrayMenuShell, popup.TrayMenuWidth)
 
@@ -241,17 +263,13 @@ func (a *app) ready() {
 			if a.pmo.visible() {
 				a.panel.Update(func() { a.pop.Usage = snap })
 			}
-			if a.dmo.visible() {
-				a.dwin.Update(func() { a.dash.Usage = snap })
-			}
 		})
 		a.warmUsage(snap)
 	})
-	a.makeDashboard()
 	a.usageSnap = a.usageSvc.Snapshot()
 	a.pop.Usage = a.usageSnap
-	a.pmo.onShow = func() { a.usageSvc.SetVisible(true) }
-	a.pmo.onHide = func() { a.usageSvc.SetVisible(false) }
+	a.pmo.onShow = func() { a.usageSvc.SetVisible(true); a.syncUsageShown() }
+	a.pmo.onHide = func() { a.usageSvc.SetVisible(false); a.syncUsageShown() }
 	a.usageSvc.Start()
 	mygo.App.OnWillQuit(func(*mygo.QuitEvent) { a.usageSvc.Stop() })
 

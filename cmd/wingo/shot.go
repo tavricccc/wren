@@ -34,15 +34,17 @@ func (a *app) maybeShot() {
 			case openSettings:
 				a.showSettings()
 			case dashboard:
-				win = a.dwin
-				a.showDashboard()
-				a.dwin.Update(func() {
-					a.dash.SetView(envInt("WINGO_DASH_RANGE", 1)-1, envInt("WINGO_DASH_DIM", 1)-1, envInt("WINGO_DASH_METRIC", 1)-1, envInt("WINGO_DASH_MODE", 1)-1)
+				a.showUsage()
+				a.panel.Update(func() {
+					a.pop.Dash.SetView(envInt("WINGO_DASH_RANGE", 1)-1, envInt("WINGO_DASH_DIM", 1)-1, envInt("WINGO_DASH_METRIC", 1)-1, envInt("WINGO_DASH_MODE", 1)-1)
 				})
 			default:
 				a.togglePopup()
 				a.pop.SetView(envInt("WINGO_VIEW", 1) - 1)
 				a.pop.SetSort(envInt("WINGO_SORT", 1) - 1)
+				if os.Getenv("WINGO_EXPAND") != "" {
+					a.panel.Update(func() { a.pop.SetExpanded(true, true) })
+				}
 			}
 		})
 		time.Sleep(time.Duration(envInt("WINGO_SHOT_WAIT", 1800)) * time.Millisecond)

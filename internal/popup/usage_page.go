@@ -45,7 +45,7 @@ func (p *Popup) usageTools(c *ui.Context) {
 	ui.Box(c).Size(7, 7).Radius(4).Background(dot)
 	ui.Text(c, usage.FormatRate(snap.TokensPerMin)).FontFeatures("tnum").FontSize(12.5).FontWeight(500).SingleLine().MarginRight(4)
 
-	if p.OnDashboard != nil {
+	if !p.expanded {
 		dash := ui.Row(c.Key("udash")).Height(40).Gap(7).PaddingX(14).Radius(12).Background(pal.card).Border(1, pal.cardBorder).
 			AlignItems(ui.Center).Cursor(ui.CursorPointer)
 		if dash.Hovered() {
@@ -53,10 +53,11 @@ func (p *Popup) usageTools(c *ui.Context) {
 		}
 		dash.Children(func() {
 			ui.Icon(c, svgChart).Size(15, 15).TextColor(pal.muted)
-			ui.Text(c, "儀表板").FontSize(12.5).FontWeight(500).SingleLine()
+			ui.Text(c, "用量分析").FontSize(12.5).FontWeight(500).SingleLine()
 		})
 		if dash.Clicked() {
-			p.OnDashboard()
+			p.SetExpanded(true, false)
+			p.view = viewUsage
 		}
 	}
 

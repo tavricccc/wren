@@ -43,9 +43,6 @@ func (a *app) makeSettingsHost() *popup.SettingsHost {
 			if a.trayMenu != nil {
 				a.trayMenu.Accent = accent
 			}
-			if a.dash != nil {
-				a.dash.Accent = accent
-			}
 		},
 		SetFont: func(font string) {
 			popup.SetFont(font)
@@ -161,9 +158,6 @@ func (a *app) restyle() {
 	}
 	if a.trayWin != nil {
 		a.trayWin.Invalidate()
-	}
-	if a.dwin != nil {
-		a.dwin.Invalidate()
 	}
 }
 

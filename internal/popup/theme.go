@@ -21,10 +21,9 @@ func (s Shell) PadY() int { return int(s.Pad[1] + s.Pad[3]) }
 
 // The windows' shells.
 var (
-	PopupShell     = Shell{Radius: 22, Pad: [4]float32{24, 16, 24, 32}}
-	LauncherShell  = Shell{Radius: 26, Pad: [4]float32{32, 20, 32, 44}}
-	TrayMenuShell  = Shell{Radius: 16, Pad: [4]float32{20, 14, 20, 26}}
-	DashboardShell = Shell{Radius: 26, Pad: [4]float32{32, 20, 32, 44}}
+	PopupShell    = Shell{Radius: 22, Pad: [4]float32{24, 16, 24, 32}}
+	LauncherShell = Shell{Radius: 26, Pad: [4]float32{32, 20, 32, 44}}
+	TrayMenuShell = Shell{Radius: 16, Pad: [4]float32{20, 14, 20, 26}}
 )
 
 // frame lays out a window's shell and returns its panel, to fill. A click
@@ -32,6 +31,21 @@ var (
 func frame(c *ui.Context, s Shell, pal *palette, dim float32, close func()) ui.Element {
 	win := c.Root().Background(ui.Transparent).Padding(s.Pad[1], s.Pad[2], s.Pad[3], s.Pad[0])
 	panel := ui.Column(c.Key("shell")).Grow(1).Background(pal.panel).Radius(s.Radius).Border(1, pal.edge).
+		Shadow(0, 12, 32, 0, pal.shadow).Shadow(0, 1, 3, 0, pal.shadow.Alpha(0.25)).
+		Font(sans).TextColor(pal.text)
+	panel.Opacity(1 - dim)
+	if close != nil && win.Clicked() && !panel.Hovered() {
+		close()
+	}
+	return panel
+}
+
+// frameAt is frame with the panel at r inside the shell's pad, for a
+// window that keeps the panel's largest size while the panel changes.
+func frameAt(c *ui.Context, s Shell, pal *palette, dim float32, close func(), r ui.Rect) ui.Element {
+	win := c.Root().Background(ui.Transparent)
+	panel := ui.Column(c.Key("shell")).Absolute().Left(s.Pad[0]+r.X).Top(s.Pad[1]+r.Y).Width(r.W).Height(r.H).
+		Background(pal.panel).Radius(s.Radius).Border(1, pal.edge).
 		Shadow(0, 12, 32, 0, pal.shadow).Shadow(0, 1, 3, 0, pal.shadow.Alpha(0.25)).
 		Font(sans).TextColor(pal.text)
 	panel.Opacity(1 - dim)

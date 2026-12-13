@@ -12,16 +12,11 @@ import (
 	"wingo/internal/usage"
 )
 
-// The dashboard's panel, inside DashboardShell's room for its shadow.
-const DashboardWidth, DashboardHeight = 1120, 720
-
-// Dashboard is the usage window: the period's totals in a row of tiles,
-// then a chart of it split by model, provider or agent, with the series
-// listed beside it. All fields are used on the main thread.
+// Dashboard is the expanded popup's usage page: the period's totals in a
+// row of tiles, then a chart of it split by model, provider or agent, with
+// the series listed beside it. All fields are used on the main thread.
 type Dashboard struct {
-	Look
 	Usage     *usage.Snapshot
-	Close     func()
 	OnRefresh func()
 
 	rng, dim, metric, mode int
@@ -70,36 +65,27 @@ func (d *Dashboard) data(now time.Time) *usage.Dash {
 	return &d.built
 }
 
-func (d *Dashboard) View(c *ui.Context) {
-	d.pal = d.Look.palette(c)
-	pal := d.pal
-	if c.Shortcut(0, ui.KeyEscape) && d.Close != nil {
-		d.Close()
-	}
-	if c.Shortcut(ui.Ctrl, ui.KeyR) && d.OnRefresh != nil {
-		d.OnRefresh()
-	}
+// Body draws the page into the column it is called in.
+func (d *Dashboard) Body(c *ui.Context, pal *palette) {
+	d.pal = pal
 	now := time.Now()
-	root := frame(c, DashboardShell, pal, d.Dim, nil).Padding(16, 20, 20).Gap(14).FontSize(13)
-	root.Children(func() {
-		snap := d.Usage
-		ready := snap != nil && !snap.MessagesAt.IsZero()
-		dash := d.data(now)
-		if d.client != "" && ready && !slices.Contains(dash.Clients, d.client) {
-			d.client = ""
-			dash = d.data(now)
-		}
-		d.header(c, dash, now)
-		switch {
-		case snap != nil && !snap.Available:
-			d.notice(c, "無法載入用量核心 (tb_core_ffi.dll)")
-		case !ready:
-			d.notice(c, "正在讀取 Agent 紀錄…")
-		default:
-			d.tiles(c, dash)
-			d.chartCard(c, dash)
-		}
-	})
+	snap := d.Usage
+	ready := snap != nil && !snap.MessagesAt.IsZero()
+	dash := d.data(now)
+	if d.client != "" && ready && !slices.Contains(dash.Clients, d.client) {
+		d.client = ""
+		dash = d.data(now)
+	}
+	d.header(c, dash, now)
+	switch {
+	case snap != nil && !snap.Available:
+		d.notice(c, "無法載入用量核心 (tb_core_ffi.dll)")
+	case !ready:
+		d.notice(c, "正在讀取 Agent 紀錄…")
+	default:
+		d.tiles(c, dash)
+		d.chartCard(c, dash)
+	}
 	c.After(10 * time.Second) // the period's end and the live tile move on
 }
 
@@ -111,14 +97,11 @@ func (d *Dashboard) notice(c *ui.Context, s string) {
 
 func (d *Dashboard) header(c *ui.Context, dash *usage.Dash, now time.Time) {
 	pal := d.pal
-	ui.Row(c).Height(38).Gap(10).AlignItems(ui.Center).Children(func() {
-		ui.Row(c).Grow(1).Basis(0).MinWidth(0).Height(38).Gap(10).AlignItems(ui.Baseline).PaddingLeft(4).DragWindow().Children(func() {
-			ui.Text(c, "用量").FontSize(19).FontWeight(600).SingleLine()
-			ui.Text(c, periodCaption(dash, now)).FontSize(12.5).TextColor(pal.faint).FontFeatures("tnum").SingleLine()
-		})
+	ui.Row(c).Height(34).Gap(10).AlignItems(ui.Center).Children(func() {
 		if len(dash.Clients) > 1 {
 			d.clientPills(c, dash.Clients)
 		}
+		ui.Text(c, periodCaption(dash, now)).FontSize(12.5).TextColor(pal.faint).FontFeatures("tnum").SingleLine().Grow(1).Basis(0).MinWidth(0)
 		d.seg(c, "range", []string{"今天", "7 天", "30 天"}, &d.rng)
 		tip := "重新整理 (Ctrl+R)"
 		if s := d.Usage; s != nil && !s.MessagesAt.IsZero() {
@@ -127,9 +110,6 @@ func (d *Dashboard) header(c *ui.Context, dash *usage.Dash, now time.Time) {
 		refreshing := d.Usage != nil && d.Usage.Refreshing
 		if d.iconButton(c, "refresh", svgRefresh, tip, refreshing) && !refreshing && d.OnRefresh != nil {
 			d.OnRefresh()
-		}
-		if d.iconButton(c, "close", svgClose, "關閉 (Esc)", false) && d.Close != nil {
-			d.Close()
 		}
 	})
 }
@@ -145,34 +125,20 @@ func periodCaption(dash *usage.Dash, now time.Time) string {
 
 func (d *Dashboard) clientPills(c *ui.Context, clients []string) {
 	pal := d.pal
-	ui.Row(c.Key("dclients")).Gap(2).Padding(3).Radius(12).Background(pal.chip).AlignItems(ui.Center).Children(func() {
-		pill := func(key, id, label string) {
-			active := d.client == id
-			row := ui.Row(c.Key(key)).Height(28).Gap(6).PaddingX(10).Radius(9).AlignItems(ui.Center).Cursor(ui.CursorPointer)
-			switch {
-			case active:
-				row.Background(pal.segOn)
-			case row.Hovered():
-				row.Background(pal.row)
+	ids := append([]string{""}, clients...)
+	sel := max(0, slices.Index(ids, d.client))
+	i := segControl(c, "dclients", pal, segStyle{H: 34, Pad: 3, Gap: 2, Radius: 12, PadX: 10}, len(ids), sel,
+		func(i int, active, hov bool) {
+			label := "全部"
+			if ids[i] != "" {
+				drawAgentBadge(c, d.icons, ids[i], 15)
+				label = usage.TabLabel(ids[i])
 			}
-			row.Children(func() {
-				if id != "" {
-					drawAgentBadge(c, d.icons, id, 15)
-				}
-				t := ui.Text(c, label).FontSize(12.5).FontWeight(500).SingleLine()
-				if !active {
-					t.TextColor(pal.muted)
-				}
-			})
-			if row.Clicked() {
-				d.client = id
-			}
-		}
-		pill("dc_all", "", "全部")
-		for _, id := range clients {
-			pill("dc_"+id, id, usage.TabLabel(id))
-		}
-	})
+			segText(c, pal, label, 12.5, active, hov)
+		})
+	if i >= 0 {
+		d.client = ids[i]
+	}
 }
 
 // seg is a segmented control; it reports a change of the choice.
