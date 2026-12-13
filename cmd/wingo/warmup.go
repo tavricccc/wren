@@ -165,7 +165,7 @@ func (a *app) warmMonitor(d *monitor.Data) {
 	}()
 }
 
-// warmUsage renders hidden frames of the Usage tab across all 5 lenses once
+// warmUsage renders a hidden frame of the usage tab once
 // the initial usage snapshot finishes loading.
 func (a *app) warmUsage(snap *usage.Snapshot) {
 	if snap == nil || snap.Loading || snap.Graph == nil || os.Getenv("WINGO_SHOT") != "" {
@@ -178,26 +178,21 @@ func (a *app) warmUsage(snap *usage.Snapshot) {
 		t0 := time.Now()
 		a.warm.panelMu.Lock()
 		defer a.warm.panelMu.Unlock()
-		for lens := 0; lens < 5; lens++ {
-			l := lens
-			ok := a.warmFrame(a.panel, func() bool {
-				if a.quitting || a.pmo.visible() {
-					return false
-				}
-				a.pop.Reset()
-				a.pop.Data = a.data
-				a.pop.Usage = a.usageSnap
-				a.pop.SetView(1)
-				a.pop.SetUsageLens(l)
-				return true
-			}, nil)
-			if !ok {
-				return
+		ok := a.warmFrame(a.panel, func() bool {
+			if a.quitting || a.pmo.visible() {
+				return false
 			}
-			time.Sleep(5 * time.Millisecond)
+			a.pop.Reset()
+			a.pop.Data = a.data
+			a.pop.Usage = a.usageSnap
+			a.pop.SetView(1)
+			return true
+		}, nil)
+		if !ok {
+			return
 		}
 
-		// Restore default Monitor tab & Overview lens while still hidden.
+		// Restore the Monitor tab while still hidden.
 		a.warmFrame(a.panel, func() bool {
 			if a.quitting || a.pmo.visible() {
 				return false
@@ -206,12 +201,11 @@ func (a *app) warmUsage(snap *usage.Snapshot) {
 			a.pop.Data = a.data
 			a.pop.Usage = a.usageSnap
 			a.pop.SetView(0)
-			a.pop.SetUsageLens(0)
 			return true
 		}, nil)
 
 		if os.Getenv("WINGO_DEBUG") != "" {
-			log.Printf("warmup: usage (5 lenses) in %v", time.Since(t0).Round(time.Millisecond))
+			log.Printf("warmup: usage in %v", time.Since(t0).Round(time.Millisecond))
 		}
 	}()
 }

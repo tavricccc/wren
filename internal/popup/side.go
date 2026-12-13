@@ -126,64 +126,97 @@ func (p *Popup) port(c *ui.Context, port uint16) {
 	ui.Text(c, ":"+strconv.Itoa(int(port))).FontFeatures("tnum").FontSize(11).TextColor(p.pal.accent).Background(p.pal.accentBg).Radius(6).Padding(1, 6)
 }
 
-// ports lists every process listening on TCP, by port.
+// ports lists the processes listening on TCP, each with its ports, lowest
+// port first; other users' and the system's fold away under one row.
 func (p *Popup) ports(c *ui.Context) {
 	pal := p.pal
-	type entry struct {
-		port uint16
-		pr   *proc.Process
-	}
-	var list []entry
+	var mine, others []*proc.Process
 	for _, pr := range p.Data.Procs.List {
-		if !p.match(pr) {
+		if len(pr.Ports) == 0 || !p.match(pr) {
 			continue
 		}
-		for _, port := range pr.Ports {
-			list = append(list, entry{port, pr})
+		if pr.User != "" && strings.EqualFold(proc.ShortUser(pr.User), proc.ShortUser(p.Data.User)) {
+			mine = append(mine, pr)
+		} else {
+			others = append(others, pr)
 		}
 	}
-	slices.SortFunc(list, func(a, b entry) int { return int(a.port) - int(b.port) })
-	mine := func(e entry) bool {
-		return e.pr.User != "" && strings.EqualFold(proc.ShortUser(e.pr.User), proc.ShortUser(p.Data.User))
-	}
-	row := func(e entry, dim bool) {
-		key := fmt.Sprintf("p%d-%d", e.port, e.pr.PID)
-		r := ui.Row(c.Key(key)).Height(26).Gap(8).PaddingX(6).Radius(8).AlignItems(ui.Center).Cursor(ui.CursorPointer)
-		if r.Hovered() {
+	low := func(pr *proc.Process) uint16 { return slices.Min(pr.Ports) }
+	byPort := func(a, b *proc.Process) int { return int(low(a)) - int(low(b)) }
+	slices.SortFunc(mine, byPort)
+	slices.SortFunc(others, byPort)
+
+	row := func(pr *proc.Process, dim bool) {
+		sel := p.hasSel && p.sel == pr.Key
+		r := ui.Row(c.Key(fmt.Sprintf("pp%d", pr.PID))).MinHeight(44).Gap(10).Padding(6, 10).Radius(10).AlignItems(ui.Center).Cursor(ui.CursorPointer)
+		switch {
+		case sel:
+			r.Background(pal.rowSel)
+		case r.Hovered():
 			r.Background(pal.row)
 		}
-		if dim {
-			r.Opacity(0.6)
-		}
 		r.Children(func() {
-			ui.Box(c).Width(62).Children(func() { p.port(c, e.port) })
-			p.icon(c, e.pr, 16)
-			ui.Text(c, e.pr.Short()).SingleLine().Grow(1).Basis(0).MinWidth(0)
-			ui.Text(c, p.uptime(e.pr)).FontFeatures("tnum").FontSize(11).TextColor(pal.muted)
+			p.icon(c, pr, 20)
+			ui.Column(c).Grow(1).Basis(0).MinWidth(0).Gap(1).Children(func() {
+				t := ui.Text(c, pr.Short()).FontSize(12.5).FontWeight(500).SingleLine()
+				if dim {
+					t.TextColor(pal.muted)
+				}
+				sub := p.uptime(pr)
+				if dim && pr.User != "" {
+					sub = proc.ShortUser(pr.User) + " · " + sub
+				}
+				ui.Text(c, sub).FontFeatures("tnum").FontSize(11).TextColor(pal.faint).SingleLine()
+			})
+			ports := slices.Clone(pr.Ports)
+			slices.Sort(ports)
+			ui.Row(c).Gap(4).Justify(ui.End).MaxWidth(320).Wrap().Children(func() {
+				for _, port := range ports {
+					fg := pal.text
+					if dim {
+						fg = pal.muted
+					}
+					ui.Text(c, strconv.Itoa(int(port))).FontFeatures("tnum").FontSize(12).FontWeight(500).
+						TextColor(fg).Background(pal.chip).Radius(7).Padding(3, 8).SingleLine()
+				}
+			})
 		})
 		if r.Clicked() {
-			p.sel, p.hasSel = e.pr.Key, true
+			p.sel, p.hasSel = pr.Key, true
 		}
 	}
+
 	ui.Scroll(c.Key("ports")).Grow(1).Basis(0).MinHeight(0).Scrollbars(false).Gap(2).Children(func() {
-		others := 0
-		for _, e := range list {
-			if mine(e) {
-				row(e, false)
-			} else {
-				others++
-			}
+		for _, pr := range mine {
+			row(pr, false)
 		}
-		if others > 0 {
-			ui.Text(c, fmt.Sprintf("系統與其他使用者 %d", others)).FontSize(11).TextColor(pal.muted).Padding(10, 6, 4, 6)
-			for _, e := range list {
-				if !mine(e) {
-					row(e, true)
+		if len(others) > 0 {
+			open := p.portsOthers || p.filter != ""
+			h := ui.Row(c.Key("portsOthers")).Height(32).Gap(6).PaddingX(10).MarginTop(6).Radius(10).AlignItems(ui.Center).Cursor(ui.CursorPointer)
+			if h.Hovered() {
+				h.Background(pal.row)
+			}
+			h.Children(func() {
+				ui.Text(c, "系統與其他使用者").FontSize(11.5).FontWeight(500).TextColor(pal.muted)
+				ui.Text(c, strconv.Itoa(len(others))).FontFeatures("tnum").FontSize(11.5).TextColor(pal.faint)
+				ui.Spacer(c)
+				arrow := "▸"
+				if open {
+					arrow = "▾"
+				}
+				ui.Text(c, arrow).FontSize(13).TextColor(pal.muted)
+			})
+			if h.Clicked() {
+				p.portsOthers = !p.portsOthers
+			}
+			if open {
+				for _, pr := range others {
+					row(pr, true)
 				}
 			}
 		}
-		if len(list) == 0 {
-			ui.Text(c, "—").TextColor(pal.faint).Padding(8, 4)
+		if len(mine)+len(others) == 0 {
+			ui.Text(c, "—").TextColor(pal.faint).Padding(8, 10)
 		}
 	})
 }

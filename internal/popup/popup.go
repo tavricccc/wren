@@ -36,7 +36,6 @@ type Popup struct {
 	Usage          *usage.Snapshot
 	Host           *SettingsHost
 	Close          func()
-	OnUsageScope   func(year string, clients []string)
 	OnUsageRefresh func()
 	OnDashboard    func()
 	Look
@@ -56,7 +55,6 @@ type Popup struct {
 	slidePos, slideFrom, slideTo float64
 	slideAt                      time.Time
 	set                          settingsState
-	uui                          usageUIState
 	icons                        map[string]*ui.Bitmap
 	agentIcons                   *agentIconCache
 	loads                        int // icons decoded this frame
@@ -64,6 +62,7 @@ type Popup struct {
 	errMsg                       string
 	errAt                        time.Time
 	filterIn                     ui.Handle
+	portsOthers                  bool // the system's and other users' ports shown
 }
 
 func New() *Popup { return &Popup{icons: map[string]*ui.Bitmap{}, agentIcons: newAgentIconCache()} }
@@ -570,7 +569,7 @@ func (p *Popup) drive(c *ui.Context, d sys.Drive) {
 	})
 }
 
-var views = []string{"監控", "用量", "Agents", "Ports"}
+var views = []string{"監控", "額度", "Agents", "Ports"}
 
 // header is the tabs, the filter and the settings button.
 func (p *Popup) header(c *ui.Context) {
@@ -578,24 +577,11 @@ func (p *Popup) header(c *ui.Context) {
 	ui.Row(c).Height(40).Gap(10).AlignItems(ui.Center).Children(func() {
 		p.tabs(c)
 		ui.Spacer(c)
-		placeholder := "過濾 process、指令、port…"
 		if p.view == 1 {
-			placeholder = "過濾模型、子 Agent、日期…"
+			p.usageTools(c)
+		} else {
+			p.filterBox(c)
 		}
-		ui.Row(c).Width(300).Height(40).Gap(8).PaddingX(12).Radius(12).Background(pal.card).Border(1, pal.cardBorder).AlignItems(ui.Center).Children(func() {
-			ui.Icon(c, svgSearch).Size(14, 14).TextColor(pal.muted)
-			ui.TextInputBase(c.Key("filter"), &p.filter).Bind(&p.filterIn).Grow(1).FontSize(12.5).
-				Placeholder(placeholder).PlaceholderColor(pal.faint).Label("過濾")
-			if p.errMsg != "" && time.Since(p.errAt) < 5*time.Second {
-				ui.Text(c, p.errMsg).FontSize(11).TextColor(pal.danger).SingleLine().MaxWidth(160)
-				c.After(5 * time.Second)
-			} else if p.filter != "" {
-				clr := ui.Text(c.Key("clrFilter"), "Esc").FontSize(10.5).TextColor(pal.muted).Background(pal.chip).Radius(6).Padding(1, 6).Cursor(ui.CursorPointer)
-				if clr.Clicked() {
-					p.filter = ""
-				}
-			}
-		})
 		gear := ui.Box(c.Key("openSettings")).Size(40, 40).Radius(12).Background(pal.card).Border(1, pal.cardBorder).Center().Cursor(ui.CursorPointer).Tooltip("設定 (Ctrl+,)")
 		if gear.Hovered() {
 			gear.Background(pal.rowSel)
@@ -603,6 +589,25 @@ func (p *Popup) header(c *ui.Context) {
 		gear.Children(func() { ui.Icon(c, svgGear).Size(16, 16).TextColor(pal.muted) })
 		if gear.Clicked() {
 			p.OpenSettings()
+		}
+	})
+}
+
+// filterBox narrows the processes and ports shown.
+func (p *Popup) filterBox(c *ui.Context) {
+	pal := p.pal
+	ui.Row(c).Width(300).Height(40).Gap(8).PaddingX(12).Radius(12).Background(pal.card).Border(1, pal.cardBorder).AlignItems(ui.Center).Children(func() {
+		ui.Icon(c, svgSearch).Size(14, 14).TextColor(pal.muted)
+		ui.TextInputBase(c.Key("filter"), &p.filter).Bind(&p.filterIn).Grow(1).FontSize(12.5).
+			Placeholder("過濾 process、指令、port…").PlaceholderColor(pal.faint).Label("過濾")
+		if p.errMsg != "" && time.Since(p.errAt) < 5*time.Second {
+			ui.Text(c, p.errMsg).FontSize(11).TextColor(pal.danger).SingleLine().MaxWidth(160)
+			c.After(5 * time.Second)
+		} else if p.filter != "" {
+			clr := ui.Text(c.Key("clrFilter"), "Esc").FontSize(10.5).TextColor(pal.muted).Background(pal.chip).Radius(6).Padding(1, 6).Cursor(ui.CursorPointer)
+			if clr.Clicked() {
+				p.filter = ""
+			}
 		}
 	})
 }
@@ -641,7 +646,7 @@ func (p *Popup) tabs(c *ui.Context) {
 	})
 	bar.Children(func() {
 		for i, name := range views {
-			pill := ui.Row(c.Key("view"+name)).Grow(1).Basis(0).Gap(5).Justify(ui.Center).AlignItems(ui.Center).Radius(9).Cursor(ui.CursorPointer)
+			pill := ui.Row(c.Key("view" + name)).Grow(1).Basis(0).Gap(5).Justify(ui.Center).AlignItems(ui.Center).Radius(9).Cursor(ui.CursorPointer)
 			active := p.view == i
 			if !active && pill.Hovered() {
 				pill.Background(pal.row)

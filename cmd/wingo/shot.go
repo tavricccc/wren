@@ -43,9 +43,6 @@ func (a *app) maybeShot() {
 				a.togglePopup()
 				a.pop.SetView(envInt("WINGO_VIEW", 1) - 1)
 				a.pop.SetSort(envInt("WINGO_SORT", 1) - 1)
-				if lens := envInt("WINGO_USAGE_LENS", 0); lens > 0 {
-					a.pop.SetUsageLens(lens - 1)
-				}
 			}
 		})
 		time.Sleep(time.Duration(envInt("WINGO_SHOT_WAIT", 1800)) * time.Millisecond)

@@ -149,11 +149,6 @@ func (a *app) showTrayMenu() {
 
 func (a *app) makePanel() {
 	a.pop.Host = a.makeSettingsHost()
-	a.pop.OnUsageScope = func(year string, clients []string) {
-		if a.usageSvc != nil {
-			a.usageSvc.SetScope(year, clients)
-		}
-	}
 	a.pop.OnDashboard = func() { a.showDashboard() }
 	a.pop.OnUsageRefresh = func() {
 		if a.usageSvc != nil {
