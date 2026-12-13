@@ -496,9 +496,9 @@ func (p *Popup) monitorTiles(c *ui.Context) {
 		}
 		p.loadTile(c, "gpu", "GPU", st.GPU, st.GPUTemp, pal.gpuTemp(st.GPUTemp), gpuSub)
 		divider()
-		p.rateTile(c, "net", "網路", "下載", "上傳", st.NetDown, st.NetUp, true)
+		p.rateTile(c, "net", "網路", "下載", "上傳", st.NetDown, st.NetUp, true, pal.seriesColor(1))
 		divider()
-		p.rateTile(c, "disk", "磁碟", "寫入", "讀取", st.DiskWrite, st.DiskRead, false)
+		p.rateTile(c, "disk", "磁碟", "寫入", "讀取", st.DiskWrite, st.DiskRead, false, pal.seriesColor(5))
 	})
 }
 
@@ -539,7 +539,7 @@ func (p *Popup) loadTile(c *ui.Context, key, name string, v, temp float64, tempC
 }
 
 // rateTile is a pair of rates: the one that matters large, the other as a note.
-func (p *Popup) rateTile(c *ui.Context, key, name, a, b string, av, bv float64, net bool) {
+func (p *Popup) rateTile(c *ui.Context, key, name, a, b string, av, bv float64, net bool, col ui.Color) {
 	pal := p.pal
 	fmtRate := func(v float64) (string, string) {
 		if net {
@@ -550,8 +550,11 @@ func (p *Popup) rateTile(c *ui.Context, key, name, a, b string, av, bv float64, 
 	ui.Column(c.Key(key)).Grow(1).Basis(0).MinWidth(0).Gap(6).Padding(14, 18, 16).Children(func() {
 		ui.Row(c).Height(18).AlignItems(ui.Center).Children(func() { p.label(c, name) })
 		n, u := fmtRate(av)
+		if av < 1024 { // idle: no color to draw the eye
+			col = pal.text
+		}
 		ui.Row(c).Gap(3).AlignItems(ui.Baseline).Children(func() {
-			ui.Text(c, n).FontSize(26).FontWeight(600).FontFeatures("tnum").SingleLine()
+			ui.Text(c, n).FontSize(26).FontWeight(600).TextColor(col).FontFeatures("tnum").SingleLine()
 			ui.Text(c, u+" "+a).FontFeatures("tnum").FontSize(13).FontWeight(500).TextColor(pal.muted).SingleLine()
 		})
 		n, u = fmtRate(bv)
