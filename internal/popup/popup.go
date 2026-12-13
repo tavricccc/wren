@@ -271,8 +271,11 @@ func (p *Popup) mainPage(c *ui.Context) {
 		ui.Column(c.Key("dashpage")).Grow(1).Basis(0).MinHeight(0).Gap(10).Children(func() { p.Dash.Body(c, pal) })
 		return
 	}
-	if p.view == 0 {
+	switch p.view {
+	case 0:
 		p.monitorTiles(c)
+	case 2:
+		p.agentStrip(c, p.agentGroups())
 	}
 	ui.Row(c).Grow(1).Basis(0).MinHeight(0).Gap(10).AlignItems(ui.Stretch).Children(func() {
 		ui.Column(c).Grow(1).Basis(0).MinWidth(0).Gap(10).Children(func() {
@@ -309,6 +312,10 @@ func (p *Popup) side(c *ui.Context) {
 				}
 			})
 		})
+		return
+	}
+	if p.view == 2 {
+		p.agentPorts(c)
 		return
 	}
 	p.card(c, 1).Center().Gap(8).Children(func() {

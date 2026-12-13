@@ -13,9 +13,200 @@ import (
 	"wingo/internal/proc"
 )
 
-// agentsCard lists the processes agents started, by agent.
+// agentGroup is one agent's processes that pass the filter.
+type agentGroup struct {
+	g    *proc.Group
+	id   string
+	rows []*proc.Process
+}
+
+// agentGroups are the groups with at least one process passing the filter.
+func (p *Popup) agentGroups() []agentGroup {
+	var out []agentGroup
+	for _, g := range p.Data.Procs.Groups {
+		var rows []*proc.Process
+		for _, pr := range g.Procs {
+			if p.match(pr) {
+				rows = append(rows, pr)
+			}
+		}
+		if len(rows) == 0 {
+			continue
+		}
+		id := "g" + g.Label()
+		if g.Root != nil {
+			id += strconv.FormatInt(g.Root.Created, 36)
+		}
+		out = append(out, agentGroup{g, id, rows})
+	}
+	return out
+}
+
+// agentClients maps proc agent ids to the usage clients whose badges exist.
+var agentClients = map[string]string{"claude": "claude", "codex": "codex", "opencode": "opencode", "agy": "antigravity"}
+
+// agentIcon is the agent's brand badge, or its exe's icon when it has none.
+func (p *Popup) agentIcon(c *ui.Context, id string, root *proc.Process, size float32) {
+	if cl, ok := agentClients[id]; ok {
+		if p.agentIcons == nil {
+			p.agentIcons = newAgentIconCache()
+		}
+		if ic := p.agentIcons.get(cl); ic.svg != nil || ic.bmp != nil {
+			p.agentBadge(c, cl, size)
+			return
+		}
+	}
+	p.icon(c, root, size)
+}
+
+// agentsCard is the agents page: their totals, then their work by agent.
 func (p *Popup) agentsCard(c *ui.Context) {
-	p.agents(c)
+	p.agents(c, p.agentGroups())
+}
+
+// agentStrip sums up what the agents run, in the monitor's large figures.
+func (p *Popup) agentStrip(c *ui.Context, gs []agentGroup) {
+	pal := p.pal
+	var names []string
+	var n, nPorts int
+	var cpu, mem float64
+	var oldest time.Time
+	var ports []uint16
+	var top, topMem *proc.Process
+	for _, ag := range gs {
+		if ag.g.Agent != nil {
+			names = append(names, ag.g.Agent.Label)
+		}
+		for _, pr := range ag.rows {
+			n++
+			cpu += pr.CPU
+			mem += float64(pr.Mem)
+			nPorts += len(pr.Ports)
+			ports = append(ports, pr.Ports...)
+			if !pr.Started.IsZero() && (oldest.IsZero() || pr.Started.Before(oldest)) {
+				oldest = pr.Started
+			}
+			if top == nil || pr.CPU > top.CPU {
+				top = pr
+			}
+			if topMem == nil || pr.Mem > topMem.Mem {
+				topMem = pr
+			}
+		}
+	}
+	slices.Sort(ports)
+	names = slices.Compact(names)
+
+	cell := func(key, name string, body func()) {
+		ui.Column(c.Key(key)).Grow(1).Basis(0).MinWidth(0).Gap(5).Padding(14, 18, 16).Children(func() {
+			ui.Row(c).Height(18).AlignItems(ui.Center).Children(func() { p.label(c, name) })
+			body()
+		})
+	}
+	big := func(v, unit string, col ui.Color) {
+		ui.Row(c).Gap(3).AlignItems(ui.Baseline).Children(func() {
+			ui.Text(c, v).FontSize(26).FontWeight(600).TextColor(col).FontFeatures("tnum").SingleLine()
+			if unit != "" {
+				ui.Text(c, unit).FontSize(13).FontWeight(500).TextColor(pal.muted).SingleLine()
+			}
+		})
+	}
+	sub := func(s string) {
+		ui.Text(c, s).FontFeatures("tnum").FontSize(11.5).TextColor(pal.muted).SingleLine()
+	}
+	ui.Row(c.Key("astrip")).AlignItems(ui.Stretch).Radius(cardRadius).Background(pal.card).Border(1, pal.cardBorder).Children(func() {
+		divider := func() { ui.Box(c).Width(1).MarginY(14).Background(pal.cardBorder) }
+		cell("n", "Agent", func() {
+			big(strconv.Itoa(len(names)), "", pal.text)
+			sub(strings.Join(names, " · "))
+		})
+		divider()
+		cell("procs", "程序", func() {
+			big(strconv.Itoa(n), "", pal.text)
+			if !oldest.IsZero() {
+				sub("最久 " + durLong(p.Data.Procs.At.Sub(oldest)))
+			}
+		})
+		divider()
+		cell("cpu", "CPU", func() {
+			col := pal.text
+			if cpu >= 15 {
+				col = pal.procLoad(cpu)
+			}
+			big(strings.TrimSuffix(pct(cpu), "%"), "%", col)
+			if top != nil && top.CPU >= 0.1 {
+				sub(top.Short())
+			}
+		})
+		divider()
+		cell("ram", "RAM", func() {
+			s := bytesShort(mem)
+			big(s[:len(s)-1], s[len(s)-1:]+"B", pal.text)
+			if topMem != nil {
+				sub(topMem.Short())
+			}
+		})
+		divider()
+		cell("ports", "Port", func() {
+			big(strconv.Itoa(nPorts), "", pal.text)
+			var ps []string
+			for _, port := range slices.Compact(ports) {
+				if len(ps) == 4 {
+					break
+				}
+				ps = append(ps, strconv.Itoa(int(port)))
+			}
+			sub(strings.Join(ps, "  "))
+		})
+	})
+}
+
+// agentPorts fills the side column when nothing is selected: every port the
+// agents listen on, lowest first, so a dev server is one click away.
+func (p *Popup) agentPorts(c *ui.Context) {
+	pal := p.pal
+	type pp struct {
+		port uint16
+		pr   *proc.Process
+	}
+	var list []pp
+	for _, ag := range p.agentGroups() {
+		for _, pr := range ag.rows {
+			for _, port := range pr.Ports {
+				list = append(list, pp{port, pr})
+			}
+		}
+	}
+	slices.SortFunc(list, func(a, b pp) int { return int(a.port) - int(b.port) })
+	if len(list) == 0 {
+		p.card(c, 1).Center().Gap(8).Children(func() {
+			ui.Icon(c, svgMonitor).Size(22, 22).TextColor(pal.faint)
+			ui.Text(c, "點選程序查看細節").FontSize(12.5).TextColor(pal.muted)
+		})
+		return
+	}
+	ui.Column(c.Key("aports")).Grow(1).Basis(0).MinHeight(0).Gap(8).Padding(14, 10, 10).Radius(cardRadius).
+		Background(pal.card).Border(1, pal.cardBorder).Children(func() {
+		ui.Box(c).PaddingX(6).Children(func() { p.label(c, "監聽中的 Port") })
+		ui.Scroll(c.Key("aportlist")).Grow(1).Basis(0).MinHeight(0).Scrollbars(false).Gap(2).Children(func() {
+			for _, x := range list {
+				r := ui.Row(c.Key(fmt.Sprintf("ap%d_%d", x.pr.PID, x.port))).Height(32).Gap(10).PaddingX(6).Radius(9).
+					AlignItems(ui.Center).Cursor(ui.CursorPointer)
+				if r.Hovered() {
+					r.Background(pal.row)
+				}
+				r.Children(func() {
+					ui.Text(c, strconv.Itoa(int(x.port))).Width(48).FontFeatures("tnum").FontSize(13).FontWeight(600).
+						TextColor(pal.accent).SingleLine()
+					p.icon(c, x.pr, 14)
+					ui.Text(c, x.pr.Short()).FontSize(12).TextColor(pal.muted).SingleLine().Grow(1).Basis(0).MinWidth(0)
+				})
+				if r.Clicked() {
+					p.sel, p.hasSel = x.pr.Key, true
+				}
+			}
+		})
+	})
 }
 
 func (p *Popup) selected() *proc.Process {
@@ -26,47 +217,41 @@ func (p *Popup) selected() *proc.Process {
 	return pr
 }
 
-func (p *Popup) agents(c *ui.Context) {
+func (p *Popup) agents(c *ui.Context, gs []agentGroup) {
 	pal := p.pal
-	now := p.Data.Procs.At
-	ui.Scroll(c.Key("agents")).Grow(1).Basis(0).MinHeight(0).MarginX(-8).PaddingX(8).ScrollbarInsets(0, 2).Gap(8).Children(func() {
-		shown := 0
-		for _, g := range p.Data.Procs.Groups {
-			var rows []*proc.Process
-			for _, pr := range g.Procs {
-				if p.match(pr) {
-					rows = append(rows, pr)
-				}
-			}
-			if len(rows) == 0 {
-				continue
-			}
-			shown++
-			gid := "g" + g.Label()
-			if g.Root != nil {
-				gid += strconv.FormatInt(g.Root.Created, 36)
-			}
-			box := ui.Column(c.Key(gid)).Gap(2).Padding(10, 12, 8, 14).Radius(cardRadius).Background(pal.card).Border(1, pal.cardBorder)
+	ui.Scroll(c.Key("agents")).Grow(1).Basis(0).MinHeight(0).MarginX(-8).PaddingX(8).ScrollbarInsets(0, 2).Gap(10).Children(func() {
+		for _, ag := range gs {
+			g, gid, rows := ag.g, ag.id, ag.rows
+			box := ui.Column(c.Key(gid)).Gap(1).Padding(12, 12, 8, 14).Radius(cardRadius).Background(pal.card).Border(1, pal.cardBorder)
 			if g.Orphan {
 				box.Background(ui.Transparent).Border(1, pal.faint).BorderStyle(ui.BorderDashed)
 			}
 			box.Children(func() {
-				ui.Row(c).Gap(7).AlignItems(ui.Center).PaddingBottom(2).Children(func() {
+				var cpu, mem float64
+				for _, pr := range rows {
+					cpu += pr.CPU
+					mem += float64(pr.Mem)
+				}
+				ui.Row(c).Height(28).Gap(9).AlignItems(ui.Center).PaddingBottom(4).Children(func() {
 					if g.Root != nil && g.Agent != nil {
-						p.icon(c, g.Root, 18)
+						p.agentIcon(c, g.Agent.ID, g.Root, 22)
 					} else {
-						ui.Box(c).Size(7, 7).Radius(4).Background(pal.faint)
+						ui.Box(c).Size(22, 22).Center().Children(func() {
+							ui.Box(c).Size(8, 8).Radius(4).Background(pal.faint)
+						})
 					}
-					name := "orphans"
+					name := "孤兒程序"
 					if g.Agent != nil {
 						name = g.Agent.Label
 					}
-					ui.Text(c, name).FontSize(13).FontWeight(600)
+					ui.Text(c, name).FontSize(14).FontWeight(600).SingleLine()
 					if g.Host != nil && g.Host != g.Agent {
-						ui.Text(c, "· "+g.Host.Label).TextColor(pal.muted)
+						ui.Text(c, g.Host.Label).FontSize(11).TextColor(pal.muted).Background(pal.chip).Radius(6).Padding(1, 7).SingleLine()
 					}
 					ui.Spacer(c)
-					p.killButton(c, "kg"+gid, fmt.Sprintf("kill %d", len(rows)), func() error {
+					ui.Text(c, fmt.Sprintf("%d 個 · %s · %s", len(rows), pct(cpu), bytesShort(mem))).
+						FontFeatures("tnum").FontSize(11.5).TextColor(pal.muted).SingleLine()
+					p.killButton(c, "kg"+gid, "全部結束", func() error {
 						var errs []string
 						for i := len(rows) - 1; i >= 0; i-- {
 							if err := proc.Kill(rows[i].Key); err != nil && err != proc.ErrChanged {
@@ -80,40 +265,58 @@ func (p *Popup) agents(c *ui.Context) {
 					})
 				})
 				for _, pr := range rows {
-					p.agentRow(c, pr, now)
+					p.agentRow(c, pr)
 				}
 			})
 		}
-		if shown == 0 {
-			ui.Text(c, "沒有 agent 啟動的程序").TextColor(pal.faint).Padding(16).Radius(cardRadius).Background(pal.card).Border(1, pal.cardBorder)
+		if len(gs) == 0 {
+			p.card(c, 1).Center().Children(func() {
+				ui.Text(c, "沒有 agent 啟動的程序").FontSize(12.5).TextColor(pal.muted)
+			})
 		}
 	})
 }
 
-// agentRow: command, port chip, uptime; hover shows kill; click selects.
-func (p *Popup) agentRow(c *ui.Context, pr *proc.Process, now time.Time) {
+// agentRow: icon, command, ports, CPU, RAM, uptime; hover shows kill in
+// the uptime's place; click selects.
+func (p *Popup) agentRow(c *ui.Context, pr *proc.Process) {
 	pal := p.pal
 	key := "a" + strconv.FormatUint(uint64(pr.PID), 10)
-	row := ui.Row(c.Key(key)).Height(24).Gap(8).PaddingX(6).MarginX(-6).Radius(8).AlignItems(ui.Center).Cursor(ui.CursorPointer)
+	sel := p.hasSel && p.sel == pr.Key
+	row := ui.Row(c.Key(key)).Height(30).Gap(8).PaddingX(6).MarginX(-6).Radius(8).AlignItems(ui.Center).Cursor(ui.CursorPointer)
 	hov := row.Hovered()
-	if hov {
+	if sel {
+		row.Background(pal.rowSel)
+	} else if hov {
 		row.Background(pal.row)
 	}
 	killed := false
+	num := func(s string, w float32, col ui.Color) {
+		ui.Text(c, s).Width(w).TextAlign(ui.End).FontFeatures("tnum").FontSize(11.5).TextColor(col).SingleLine()
+	}
 	row.Children(func() {
-		p.icon(c, pr, 14)
-		ui.Text(c, pr.Short()).FontFeatures("tnum").SingleLine().Grow(1).Basis(0).MinWidth(0)
+		p.icon(c, pr, 16)
+		ui.Text(c, pr.Short()).SingleLine().Grow(1).Basis(0).MinWidth(0)
 		for i, port := range pr.Ports {
 			if i == 2 {
 				break
 			}
 			p.port(c, port)
 		}
-		ui.Row(c).Width(40).Justify(ui.End).Children(func() {
+		cpuCol := pal.faint
+		if pr.CPU >= 0.1 {
+			cpuCol = pal.muted
+		}
+		if pr.CPU >= 15 {
+			cpuCol = pal.procLoad(pr.CPU)
+		}
+		num(pct(pr.CPU), 44, cpuCol)
+		num(bytesShort(float64(pr.Mem)), 48, pal.muted)
+		ui.Row(c).Width(48).Justify(ui.End).Children(func() {
 			if hov {
 				killed = p.killButton(c, "k"+key, "✕", func() error { return proc.Kill(pr.Key) })
 			} else {
-				ui.Text(c, p.uptime(pr)).FontFeatures("tnum").FontSize(11).TextColor(pal.muted)
+				ui.Text(c, p.uptime(pr)).FontFeatures("tnum").FontSize(11.5).TextColor(pal.faint)
 			}
 		})
 	})
