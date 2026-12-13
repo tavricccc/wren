@@ -22,6 +22,7 @@ func (a *app) maybeShot() {
 		q, launch := os.LookupEnv("WINGO_LAUNCH")
 		trayMenu := os.Getenv("WINGO_TRAY_MENU") != ""
 		openSettings := os.Getenv("WINGO_SETTINGS") != ""
+		dashboard := os.Getenv("WINGO_DASH") != ""
 		mygo.RunOnMain(func() {
 			switch {
 			case launch:
@@ -32,6 +33,12 @@ func (a *app) maybeShot() {
 				a.showTrayMenu()
 			case openSettings:
 				a.showSettings()
+			case dashboard:
+				win = a.dwin
+				a.showDashboard()
+				a.dwin.Update(func() {
+					a.dash.SetView(envInt("WINGO_DASH_RANGE", 1)-1, envInt("WINGO_DASH_DIM", 1)-1, envInt("WINGO_DASH_METRIC", 1)-1, envInt("WINGO_DASH_MODE", 1)-1)
+				})
 			default:
 				a.togglePopup()
 				a.pop.SetView(envInt("WINGO_VIEW", 1) - 1)

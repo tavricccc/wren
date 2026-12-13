@@ -102,7 +102,7 @@ func (p *Popup) agentRow(c *ui.Context, pr *proc.Process, now time.Time) {
 	killed := false
 	row.Children(func() {
 		p.icon(c, pr, 14)
-		ui.Text(c, pr.Short()).Font(mono).SingleLine().Grow(1).Basis(0).MinWidth(0)
+		ui.Text(c, pr.Short()).FontFeatures("tnum").SingleLine().Grow(1).Basis(0).MinWidth(0)
 		for i, port := range pr.Ports {
 			if i == 2 {
 				break
@@ -113,7 +113,7 @@ func (p *Popup) agentRow(c *ui.Context, pr *proc.Process, now time.Time) {
 			if hov {
 				killed = p.killButton(c, "k"+key, "✕", func() error { return proc.Kill(pr.Key) })
 			} else {
-				ui.Text(c, p.uptime(pr)).Font(mono).FontSize(11).TextColor(pal.muted)
+				ui.Text(c, p.uptime(pr)).FontFeatures("tnum").FontSize(11).TextColor(pal.muted)
 			}
 		})
 	})
@@ -123,7 +123,7 @@ func (p *Popup) agentRow(c *ui.Context, pr *proc.Process, now time.Time) {
 }
 
 func (p *Popup) port(c *ui.Context, port uint16) {
-	ui.Text(c, ":"+strconv.Itoa(int(port))).Font(mono).FontSize(11).TextColor(p.pal.accent).Background(p.pal.accentBg).Radius(6).Padding(1, 6)
+	ui.Text(c, ":"+strconv.Itoa(int(port))).FontFeatures("tnum").FontSize(11).TextColor(p.pal.accent).Background(p.pal.accentBg).Radius(6).Padding(1, 6)
 }
 
 // ports lists every process listening on TCP, by port.
@@ -159,7 +159,7 @@ func (p *Popup) ports(c *ui.Context) {
 			ui.Box(c).Width(62).Children(func() { p.port(c, e.port) })
 			p.icon(c, e.pr, 16)
 			ui.Text(c, e.pr.Short()).SingleLine().Grow(1).Basis(0).MinWidth(0)
-			ui.Text(c, p.uptime(e.pr)).Font(mono).FontSize(11).TextColor(pal.muted)
+			ui.Text(c, p.uptime(e.pr)).FontFeatures("tnum").FontSize(11).TextColor(pal.muted)
 		})
 		if r.Clicked() {
 			p.sel, p.hasSel = e.pr.Key, true
@@ -200,7 +200,7 @@ func (p *Popup) details(c *ui.Context, pr *proc.Process) {
 			if pr.User != "" {
 				sub += " · " + proc.ShortUser(pr.User)
 			}
-			ui.Text(c, sub).Font(mono).FontSize(11).TextColor(pal.muted)
+			ui.Text(c, sub).FontFeatures("tnum").FontSize(11).TextColor(pal.muted)
 		})
 		if ui.Text(c.Key("close"), "✕").Padding(2, 8).Radius(7).Background(pal.chip).Cursor(ui.CursorPointer).Clicked() {
 			p.hasSel = false
@@ -214,7 +214,7 @@ func (p *Popup) details(c *ui.Context, pr *proc.Process) {
 		if cmd == "" {
 			cmd = "（需要系統管理員權限才能讀取）"
 		}
-		ui.Text(c, cmd).Font(mono).FontSize(11.5).Padding(8, 10).Radius(10).Background(pal.code).MaxLines(6)
+		ui.Text(c, cmd).FontFeatures("tnum").FontSize(11.5).Padding(8, 10).Radius(10).Background(pal.code).MaxLines(6)
 		kv := func(k string, v func()) {
 			ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, k).Width(44).TextColor(pal.muted)
@@ -222,7 +222,7 @@ func (p *Popup) details(c *ui.Context, pr *proc.Process) {
 			})
 		}
 		if pr.Cwd != "" {
-			kv("目錄", func() { ui.Text(c, pr.Cwd).Font(mono).SingleLine().Grow(1).MinWidth(0) })
+			kv("目錄", func() { ui.Text(c, pr.Cwd).FontFeatures("tnum").SingleLine().Grow(1).MinWidth(0) })
 		}
 		if !pr.Started.IsZero() {
 			kv("啟動", func() {
@@ -262,7 +262,7 @@ func (p *Popup) details(c *ui.Context, pr *proc.Process) {
 			stat := func(k, v string) {
 				ui.Column(c).Grow(1).Basis(0).Gap(2).Padding(6, 8).Radius(10).Background(pal.chip).Children(func() {
 					ui.Text(c, k).FontSize(11).TextColor(pal.muted)
-					ui.Text(c, v).Font(mono).FontSize(13).FontWeight(600)
+					ui.Text(c, v).FontFeatures("tnum").FontSize(13).FontWeight(600)
 				})
 			}
 			stat("CPU", pct(pr.CPU))

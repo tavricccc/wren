@@ -20,7 +20,7 @@ import (
 )
 
 const (
-	LauncherWidth = 640
+	LauncherWidth = 680
 	gridCols      = 7
 	maxApps       = 6
 	maxFiles      = 5
@@ -91,12 +91,10 @@ func (l *Launcher) View(c *ui.Context) {
 	l.pal = l.Look.palette(c)
 	l.icons.frame()
 	pal := l.pal
-	c.Root().Background(ui.Transparent)
 	l.refresh()
 	l.keys(c)
 
-	root := ui.Column(c).Background(pal.panel).Font(sans).TextColor(pal.text).FontSize(13)
-	root.Opacity(1 - l.Dim)
+	root := frame(c, LauncherShell, pal, l.Dim, l.Hide).Grow(0).FontSize(13)
 	root.Draw(func(_ *ui.Painter, r ui.Rect) {
 		if h := int(r.H + 0.5); h != l.height && l.Resize != nil {
 			l.height = h
@@ -105,7 +103,10 @@ func (l *Launcher) View(c *ui.Context) {
 	})
 	root.Children(func() {
 		l.searchBar(c)
-		body := ui.Scroll(c.Key("results")).MaxHeight(440).Scrollbars(false).Padding(0, 8, 8)
+		if len(l.rows) == 0 {
+			return
+		}
+		body := ui.Scroll(c.Key("results")).MaxHeight(468).Scrollbars(false).Padding(4, 10, 0).MarginBottom(10)
 		body.Children(func() {
 			if l.text() == "" {
 				l.recent(c)
@@ -113,18 +114,15 @@ func (l *Launcher) View(c *ui.Context) {
 				l.results(c)
 			}
 		})
-		if len(l.rows) > 0 {
-			l.footer(c)
-		}
 	})
 }
 
 func (l *Launcher) searchBar(c *ui.Context) {
 	pal := l.pal
 	var submitted bool
-	ui.Row(c).Gap(12).AlignItems(ui.Center).Padding(10, 18).Children(func() {
-		ui.Text(c, "⌕").FontSize(20).TextColor(pal.muted)
-		in := ui.TextInputBase(c.Key("q"), &l.query).Bind(&l.input).Grow(1).FontSize(18).
+	ui.Row(c).Height(64).Gap(14).AlignItems(ui.Center).PaddingX(24).Children(func() {
+		ui.Icon(c, svgSearch).Size(19, 19).TextColor(pal.muted)
+		in := ui.TextInputBase(c.Key("q"), &l.query).Bind(&l.input).Grow(1).FontSize(19).
 			Placeholder("搜尋").PlaceholderColor(pal.faint).AutoFocus()
 		if l.wantFocus {
 			in.Focus()
@@ -147,7 +145,7 @@ func (l *Launcher) searchBar(c *ui.Context) {
 		}
 	}
 	if len(l.rows) > 0 {
-		ui.Box(c).Height(1).Background(pal.cardBorder)
+		ui.Box(c).Height(1).MarginX(16).Background(pal.cardBorder)
 	}
 }
 
@@ -469,7 +467,7 @@ func substring(name, q string) []launcher.Span {
 }
 
 func (l *Launcher) sectionLabel(c *ui.Context, s string) {
-	ui.Text(c, s).FontSize(11).FontWeight(600).TextColor(l.pal.muted).Padding(10, 12, 4)
+	ui.Text(c, s).FontSize(11.5).FontWeight(500).TextColor(l.pal.faint).Padding(12, 14, 6)
 }
 
 // recent is a grid of the most opened items.
@@ -487,7 +485,7 @@ func (l *Launcher) recent(c *ui.Context) {
 					continue
 				}
 				e := l.rows[i]
-				tile := ui.Column(c.Key("t"+e.id)).Grow(1).Basis(0).MinWidth(0).Gap(6).Padding(10, 4).AlignItems(ui.Center).Radius(cardRadius).Cursor(ui.CursorPointer)
+				tile := ui.Column(c.Key("t"+e.id)).Grow(1).Basis(0).MinWidth(0).Gap(8).Padding(14, 4, 12).AlignItems(ui.Center).Radius(16).Cursor(ui.CursorPointer)
 				if i == l.sel {
 					tile.Background(pal.rowSel)
 					if l.moved {
@@ -497,8 +495,11 @@ func (l *Launcher) recent(c *ui.Context) {
 					tile.Background(pal.row)
 				}
 				tile.Children(func() {
-					l.icon(c, e, 36)
-					ui.Text(c, e.title).FontSize(12).MaxLines(2).TextAlign(ui.Center)
+					l.icon(c, e, 40)
+					t := ui.Text(c, e.title).FontSize(11.5).MaxLines(2).TextAlign(ui.Center)
+					if i != l.sel {
+						t.TextColor(pal.muted)
+					}
 				})
 				if tile.Clicked() {
 					l.sel = i
@@ -518,7 +519,7 @@ func (l *Launcher) results(c *ui.Context) {
 			section = e.section
 			l.sectionLabel(c, section)
 		}
-		row := ui.Row(c.Key("r"+e.id+strconv.Itoa(i))).Gap(12).Padding(7, 12).Radius(6).AlignItems(ui.Center).Cursor(ui.CursorPointer)
+		row := ui.Row(c.Key("r"+e.id+strconv.Itoa(i))).MinHeight(50).Gap(14).Padding(8, 14).Radius(14).AlignItems(ui.Center).Cursor(ui.CursorPointer)
 		armed := l.armed == e.id && time.Since(l.armedAt) < armFor
 		switch {
 		case i == l.sel && armed:
@@ -532,16 +533,19 @@ func (l *Launcher) results(c *ui.Context) {
 			row.Background(pal.row)
 		}
 		row.Children(func() {
-			l.icon(c, e, 28)
-			ui.Column(c).Grow(1).Basis(0).MinWidth(0).Gap(1).Children(func() {
+			l.icon(c, e, 30)
+			ui.Column(c).Grow(1).Basis(0).MinWidth(0).Gap(2).Children(func() {
 				l.title(c, e)
 				if e.sub != "" {
-					ui.Text(c, e.sub).FontSize(11).Font(mono).TextColor(pal.muted).SingleLine()
+					ui.Text(c, e.sub).FontSize(11.5).TextColor(pal.faint).SingleLine().TruncateMiddle()
 				}
 			})
-			if armed {
-				ui.Text(c, "再按 Enter "+e.verb).FontSize(11).FontWeight(600).TextColor(ui.RGB(255, 255, 255)).
-					Background(pal.dangerSolid).Radius(7).Padding(3, 8)
+			switch {
+			case armed:
+				ui.Text(c, "再按 Enter "+e.verb).FontSize(11.5).FontWeight(600).TextColor(ui.RGB(255, 255, 255)).
+					Background(pal.dangerSolid).Radius(8).Padding(4, 10).SingleLine()
+			case i == l.sel && e.open != nil:
+				l.hints(c, e)
 			}
 		})
 		if row.Clicked() {
@@ -554,7 +558,7 @@ func (l *Launcher) results(c *ui.Context) {
 		if l.fileErr == everything.ErrNotRunning {
 			msg = "Everything 沒有在執行，檔案搜尋暫停"
 		}
-		ui.Text(c, msg).FontSize(11).TextColor(pal.faint).Padding(8, 12)
+		ui.Text(c, msg).FontSize(11.5).TextColor(pal.faint).Padding(10, 14)
 	}
 	l.moved = false
 }
@@ -563,11 +567,11 @@ func (l *Launcher) results(c *ui.Context) {
 func (l *Launcher) title(c *ui.Context, e entry) {
 	pal := l.pal
 	if len(e.spans) == 0 {
-		ui.Text(c, e.title).SingleLine()
+		ui.Text(c, e.title).FontSize(14).SingleLine()
 		return
 	}
 	rs := []rune(e.title)
-	ui.Row(c).MinWidth(0).Children(func() {
+	ui.Row(c).MinWidth(0).FontSize(14).Children(func() {
 		at := 0
 		for _, sp := range e.spans {
 			if sp.Start < at || sp.Start+sp.Len > len(rs) {
@@ -576,7 +580,7 @@ func (l *Launcher) title(c *ui.Context, e entry) {
 			if sp.Start > at {
 				ui.Text(c, string(rs[at:sp.Start])).SingleLine()
 			}
-			ui.Text(c, string(rs[sp.Start:sp.Start+sp.Len])).FontWeight(700).TextColor(pal.accent).SingleLine()
+			ui.Text(c, string(rs[sp.Start:sp.Start+sp.Len])).FontWeight(600).TextColor(pal.accent).SingleLine()
 			at = sp.Start + sp.Len
 		}
 		if at < len(rs) {
@@ -599,42 +603,26 @@ func (l *Launcher) icon(c *ui.Context, e entry, size float32) {
 	if e.glyph == "✕" {
 		fg = pal.danger
 	}
-	ui.Box(c).Size(size, size).Radius(size / 4).Background(pal.chip).Center().Children(func() {
-		ui.Text(c, g).FontSize(size * 0.5).FontWeight(600).TextColor(fg)
+	ui.Box(c).Size(size, size).Radius(size * 0.3).Background(pal.chip).Center().Children(func() {
+		ui.Text(c, g).FontSize(size * 0.46).FontWeight(600).TextColor(fg)
 	})
 }
 
-func (l *Launcher) footer(c *ui.Context) {
+// hints are the keys of the selected row's actions, at its end.
+func (l *Launcher) hints(c *ui.Context, e entry) {
 	pal := l.pal
-	ui.Box(c).Height(1).Background(pal.cardBorder)
-	ui.Row(c).Gap(6).AlignItems(ui.Center).Padding(8, 16).Children(func() {
-		var cur *entry
-		if l.sel < len(l.rows) {
-			cur = &l.rows[l.sel]
-		}
-		switch {
-		case l.errMsg != "":
-			ui.Text(c, l.errMsg).FontSize(11).TextColor(pal.danger).SingleLine().Grow(1).MinWidth(0)
-		case cur != nil && cur.open != nil:
-			ui.Text(c, cur.verb+" "+strings.TrimPrefix(cur.title, "= ")).FontSize(11).TextColor(pal.muted).SingleLine().Grow(1).MinWidth(0)
-		default:
-			ui.Spacer(c)
-		}
+	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 		key := func(k string) {
-			ui.Text(c, k).Font(mono).FontSize(10).TextColor(pal.muted).Background(pal.chip).Radius(5).Padding(1, 6)
+			ui.Text(c, k).FontSize(11).FontWeight(500).TextColor(pal.muted).Background(pal.chip).Radius(6).Padding(2, 7).SingleLine()
 		}
-		hint := func(s string) { ui.Text(c, s).FontSize(11).TextColor(pal.faint).PaddingRight(6) }
-		if cur != nil && cur.open != nil {
-			key("Enter")
-			hint(cur.verb)
+		hint := func(s string) { ui.Text(c, s).FontSize(11.5).TextColor(pal.faint).SingleLine() }
+		if e.reveal != nil {
+			key("Ctrl ↵")
+			hint("資料夾")
+			ui.Box(c).Width(4)
 		}
-		if cur != nil && cur.reveal != nil {
-			key("Ctrl")
-			key("Enter")
-			hint("開啟資料夾")
-		}
-		key("Esc")
-		hint("關閉")
+		key("↵")
+		hint(e.verb)
 	})
 }
 

@@ -4,7 +4,7 @@ import "testing"
 
 func TestRamp(t *testing.T) {
 	for _, dark := range []bool{true, false} {
-		p := paletteFor(dark, true, "ice")
+		p := paletteFor(dark, "ice")
 		if p.load(30) != p.accent || p.load(85) != p.warn || p.load(99) != p.hot {
 			t.Fatalf("dark=%v: load endpoints", dark)
 		}

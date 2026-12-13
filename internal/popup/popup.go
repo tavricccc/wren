@@ -37,6 +37,7 @@ type Popup struct {
 	Close          func()
 	OnUsageScope   func(year string, clients []string)
 	OnUsageRefresh func()
+	OnDashboard    func()
 	Look
 
 	sel     proc.Key
@@ -163,8 +164,7 @@ func (p *Popup) View(c *ui.Context) {
 		c.Invalidate()
 	}
 
-	root := ui.Box(c).Fill().Background(pal.panel).Clip().Font(sans).TextColor(pal.text).FontSize(12)
-	root.Opacity(1 - p.Dim)
+	root := frame(c, PopupShell, pal, p.Dim, p.Close).Clip().FontSize(12)
 	root.Children(func() {
 		if sk >= 1 {
 			if p.inSettings {
@@ -225,7 +225,7 @@ func (p *Popup) label(c *ui.Context, s string) {
 }
 
 func (p *Popup) chip(c *ui.Context, s string, fg, bg ui.Color) {
-	ui.Text(c, s).Font(mono).FontSize(11).TextColor(fg).Background(bg).Radius(6).Padding(2, 7).SingleLine()
+	ui.Text(c, s).FontFeatures("tnum").FontSize(11).TextColor(fg).Background(bg).Radius(6).Padding(2, 7).SingleLine()
 }
 
 // procRow is one process in a resource list: icon, name, bar, value; on
@@ -252,7 +252,7 @@ func (p *Popup) procRow(c *ui.Context, scope string, pr *proc.Process, frac floa
 			if hov {
 				killed = p.killButton(c, "k"+key, "✕", func() error { return proc.Kill(pr.Key) })
 			} else {
-				ui.Text(c, val).Font(mono).FontSize(11).TextColor(pal.muted).SingleLine()
+				ui.Text(c, val).FontFeatures("tnum").FontSize(11).TextColor(pal.muted).SingleLine()
 			}
 		})
 	})
@@ -383,7 +383,7 @@ func (p *Popup) stat(c *ui.Context, key, name string, v float64, tempVal float64
 			p.label(c, name)
 			ui.Spacer(c)
 			if tempVal > 0 {
-				ui.Text(c, fmt.Sprintf("%.0f°C", tempVal)).Font(mono).FontSize(10.5).FontWeight(500).
+				ui.Text(c, fmt.Sprintf("%.0f°C", tempVal)).FontFeatures("tnum").FontSize(10.5).FontWeight(500).
 					TextColor(tempCol).Background(tempCol.Alpha(0.14)).Radius(5).Padding(1, 5).SingleLine()
 			}
 		})
@@ -401,7 +401,7 @@ func (p *Popup) stat(c *ui.Context, key, name string, v float64, tempVal float64
 			}
 		})
 		if sub != "" {
-			ui.Text(c, sub).Font(mono).FontSize(10.5).TextColor(pal.muted).SingleLine()
+			ui.Text(c, sub).FontFeatures("tnum").FontSize(10.5).TextColor(pal.muted).SingleLine()
 		}
 	})
 }
@@ -508,8 +508,8 @@ func (p *Popup) rates(c *ui.Context) {
 					ui.Row(c).Gap(3).AlignItems(ui.Baseline).Children(func() {
 						ui.Text(c, x.l).FontSize(11).TextColor(pal.muted).SingleLine()
 						ui.Spacer(c)
-						ui.Text(c, n).Font(mono).FontSize(13).FontWeight(600).SingleLine()
-						ui.Text(c, u).Font(mono).FontSize(10.5).TextColor(pal.muted).SingleLine()
+						ui.Text(c, n).FontFeatures("tnum").FontSize(13).FontWeight(600).SingleLine()
+						ui.Text(c, u).FontFeatures("tnum").FontSize(10.5).TextColor(pal.muted).SingleLine()
 					})
 				}
 			})
@@ -527,7 +527,7 @@ func (p *Popup) drive(c *ui.Context, d sys.Drive) {
 				name = d.Label + " · " + d.Kind
 			}
 			ui.Text(c, name).TextColor(pal.muted).SingleLine().Grow(1).MinWidth(0)
-			ui.Text(c, bytesShort(float64(d.Used))+" / "+bytesShort(float64(d.Total))).Font(mono).FontSize(11).TextColor(pal.muted)
+			ui.Text(c, bytesShort(float64(d.Used))+" / "+bytesShort(float64(d.Total))).FontFeatures("tnum").FontSize(11).TextColor(pal.muted)
 		})
 		frac := float32(d.Used) / float32(max(d.Total, 1))
 		ui.Box(c).Height(6).Radius(3).Background(pal.track).Children(func() {
@@ -586,7 +586,7 @@ func (p *Popup) tabs(c *ui.Context) {
 					t.TextColor(pal.muted)
 				}
 				if counts[i] != "" {
-					ui.Text(c, counts[i]).Font(mono).FontSize(10.5).TextColor(pal.muted).SingleLine()
+					ui.Text(c, counts[i]).FontFeatures("tnum").FontSize(10.5).TextColor(pal.muted).SingleLine()
 				}
 			})
 			if pill.Clicked() {
@@ -630,7 +630,7 @@ func (p *Popup) filterBar(c *ui.Context) {
 				ui.Text(c, p.errMsg).FontSize(11).TextColor(pal.danger).SingleLine().MaxWidth(220)
 				c.After(5 * time.Second)
 			} else if p.filter != "" {
-				clr := ui.Text(c.Key("clrFilter"), "Esc").Font(mono).FontSize(10.5).TextColor(pal.muted).Background(pal.chip).Radius(5).Padding(1, 6).Cursor(ui.CursorPointer)
+				clr := ui.Text(c.Key("clrFilter"), "Esc").FontFeatures("tnum").FontSize(10.5).TextColor(pal.muted).Background(pal.chip).Radius(5).Padding(1, 6).Cursor(ui.CursorPointer)
 				if clr.Clicked() {
 					p.filter = ""
 				}

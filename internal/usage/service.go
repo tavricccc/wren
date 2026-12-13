@@ -10,27 +10,30 @@ import (
 
 // Snapshot is an immutable point-in-time view published to the UI.
 type Snapshot struct {
-	Available       bool
-	Loading         bool
-	Refreshing      bool
-	QuotaLoading    bool
-	Err             string
-	TokensPerMin    float64
-	Trace           []TraceBucket
-	Graph           *UsagePayload
-	Models          *ModelReport
-	Agents          *AgentsReport
-	Hourly          *HourlyReport
-	Quota           *AgentUsagePayload
-	QuotaHistory    []QuotaHistorySeries
-	WindowUsage     *WindowUsage
-	Colors          *ModelColorMap
-	ClientTabs      []string
-	Year            string
-	ClientFilter    []string // active filter passed to hourly/agents reports
-	ReportsAt       time.Time
-	QuotaAt         time.Time
-	RateAt          time.Time
+	Available    bool
+	Loading      bool
+	Refreshing   bool
+	QuotaLoading bool
+	Err          string
+	TokensPerMin float64
+	Trace        []TraceBucket
+	Graph        *UsagePayload
+	Models       *ModelReport
+	Agents       *AgentsReport
+	Hourly       *HourlyReport
+	Quota        *AgentUsagePayload
+	QuotaHistory []QuotaHistorySeries
+	WindowUsage  *WindowUsage
+	Messages     []WindowMessage // the last DashDays days, while the dashboard is open
+	Live         []WindowMessage // the last ten minutes, while the dashboard is open
+	MessagesAt   time.Time       // when Messages came; zero while they have not
+	Colors       *ModelColorMap
+	ClientTabs   []string
+	Year         string
+	ClientFilter []string // active filter passed to hourly/agents reports
+	ReportsAt    time.Time
+	QuotaAt      time.Time
+	RateAt       time.Time
 }
 
 // Service runs all blocking tb_core_ffi calls on background goroutines and
@@ -40,6 +43,8 @@ type Service struct {
 	snap        Snapshot
 	cfg         DataConfig
 	visible     bool
+	shown       map[string]bool // which windows show usage
+	dash        bool            // the dashboard is among them
 	year        string
 	clients     []string
 	maxPubGen   uint64
@@ -102,11 +107,31 @@ func (s *Service) Stop() {
 }
 
 // SetVisible informs the service whether the popup is open.
-func (s *Service) SetVisible(vis bool) {
+func (s *Service) SetVisible(vis bool) { s.SetShown("popup", vis) }
+
+// SetShown informs the service whether the window named who shows usage:
+// it polls while any does. The "dashboard" also wants the message log.
+func (s *Service) SetShown(who string, vis bool) {
 	s.mu.Lock()
-	changed := s.visible != vis
-	s.visible = vis
-	if vis {
+	if s.shown == nil {
+		s.shown = map[string]bool{}
+	}
+	wasDash := s.dash
+	s.shown[who] = vis
+	any := false
+	for _, v := range s.shown {
+		any = any || v
+	}
+	s.dash = s.shown["dashboard"]
+	changed := s.visible != any || s.dash != wasDash
+	s.visible = any
+	if s.dash && !wasDash {
+		s.wantReports = true
+	}
+	if !s.dash {
+		s.snap.Messages, s.snap.Live, s.snap.MessagesAt = nil, nil, time.Time{}
+	}
+	if any {
 		if time.Since(s.snap.ReportsAt) > 25*time.Second || s.snap.Graph == nil {
 			s.wantReports = true
 		}
@@ -115,7 +140,7 @@ func (s *Service) SetVisible(vis bool) {
 		}
 	}
 	s.mu.Unlock()
-	if vis || changed {
+	if any || changed {
 		s.signal()
 	}
 }
@@ -253,6 +278,12 @@ func (s *Service) loop() {
 	}
 }
 
+func (s *Service) wantsDash() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.dash
+}
+
 func (s *Service) isVisible() bool {
 	s.mu.Lock()
 	v := s.visible
@@ -282,9 +313,20 @@ func (s *Service) fetchRate() {
 	if err != nil {
 		return
 	}
+	var live []WindowMessage
+	dash := s.wantsDash()
+	if dash {
+		now := time.Now()
+		if wu, err := WindowUsageFetch("", now.Add(-10*time.Minute).UnixMilli(), now.UnixMilli()); err == nil {
+			live = wu.Messages
+		}
+	}
 	s.mu.Lock()
 	s.snap.TokensPerMin = rate
 	s.snap.Trace = trace
+	if dash && s.dash {
+		s.snap.Live = live
+	}
 	s.snap.RateAt = time.Now()
 	cp := s.snap
 	s.mu.Unlock()
@@ -301,6 +343,16 @@ func (s *Service) fetchReports(force bool) {
 	models, mErr := ModelReportFetch(year)
 	hourly, hErr := HourlyReportFetch(year, clients)
 	agents, aErr := AgentsReportFetch(year, clients)
+	var msgs *WindowUsage
+	var wErr error
+	dash := s.wantsDash()
+	if dash {
+		now := time.Now()
+		msgs, wErr = WindowUsageFetch("", now.AddDate(0, 0, -DashDays).UnixMilli(), now.UnixMilli())
+		if wErr != nil {
+			log.Printf("usage: messages: %v", wErr)
+		}
+	}
 
 	// Keep last-good values on error (never blank the UI).
 	s.mu.Lock()
@@ -324,6 +376,10 @@ func (s *Service) fetchReports(force bool) {
 	}
 	if aErr == nil && agents != nil {
 		s.snap.Agents = agents
+	}
+	if dash && s.dash && wErr == nil && msgs != nil {
+		s.snap.Messages = msgs.Messages
+		s.snap.MessagesAt = time.Now()
 	}
 	if s.snap.Graph != nil || s.snap.Models != nil {
 		s.snap.Colors = NewModelColorMap(s.snap.Models, s.snap.Graph)

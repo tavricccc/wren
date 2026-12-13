@@ -43,8 +43,11 @@ type app struct {
 	index     *launcher.Index
 	usage     *launcher.Usage
 	indexedAt time.Time
-	pmo, lmo  *motion // the popup's and the launcher's comings and goings
-	tmo       *motion // the tray menu's comings and goings
+	pmo, lmo  *motion      // the popup's and the launcher's comings and goings
+	tmo       *motion      // the tray menu's comings and goings
+	dwin      *mygo.Window // the usage dashboard, hidden while closed
+	dash      *popup.Dashboard
+	dmo       *motion
 	warm      warmupState
 }
 
@@ -99,7 +102,7 @@ func (a *app) place() {
 		log.Printf("place anchor=%+v area=%+v bounds=%+v -> %d,%d", anchor, area, b, x, y)
 	}
 	a.pmo.setAnchor(x, y, slideDY)
-	a.panel.SetPosition(x, y)
+	a.panel.SetPosition(x-int(popup.PopupShell.Pad[0]), y-int(popup.PopupShell.Pad[1]))
 	if os.Getenv("WINGO_DEBUG") != "" {
 		d := mygo.Screen.DisplayNearestPoint(pt)
 		log.Printf("display %+v after=%+v", d, a.panel.Bounds())
@@ -130,7 +133,7 @@ func (a *app) placeTrayMenu() {
 	x = max(area.X+gap, min(x, area.X+area.Width-w-gap))
 	y = max(area.Y+gap, min(y, area.Y+area.Height-h-gap))
 	a.tmo.setAnchor(x, y, slideDY)
-	a.trayWin.SetPosition(x, y)
+	a.trayWin.SetPosition(x-int(popup.TrayMenuShell.Pad[0]), y-int(popup.TrayMenuShell.Pad[1]))
 }
 
 func (a *app) showTrayMenu() {
@@ -151,6 +154,7 @@ func (a *app) makePanel() {
 			a.usageSvc.SetScope(year, clients)
 		}
 	}
+	a.pop.OnDashboard = func() { a.showDashboard() }
 	a.pop.OnUsageRefresh = func() {
 		if a.usageSvc != nil {
 			a.usageSvc.RefreshNow()
@@ -161,9 +165,10 @@ func (a *app) makePanel() {
 		Panel:         true,
 		Hidden:        true,
 		Frameless:     true,
-		Vibrancy:      mygo.VibrancyMica,
-		Width:         popup.Width,
-		Height:        popup.Height,
+		Transparent:   true,
+		DisableShadow: true, // the panel draws its own, round as its corners
+		Width:         popup.Width + popup.PopupShell.PadX(),
+		Height:        popup.Height + popup.PopupShell.PadY(),
 		DisableResize: true,
 		Content:       ui.View(a.pop.View),
 	})
@@ -186,6 +191,7 @@ func (a *app) makeTrayMenu() {
 	a.trayMenu.Accent = a.pop.Accent
 	a.trayMenu.Close = func() { a.tmo.hide() }
 	a.trayMenu.OnMonitor = func() { a.showPopup() }
+	a.trayMenu.OnUsage = func() { a.showDashboard() }
 	a.trayMenu.OnLauncher = func() { a.showLauncher("") }
 	a.trayMenu.OnSettings = func() { a.showSettings() }
 	a.trayMenu.OnQuit = func() { mygo.App.Quit() }
@@ -203,9 +209,10 @@ func (a *app) makeTrayMenu() {
 		Panel:         true,
 		Hidden:        true,
 		Frameless:     true,
-		Vibrancy:      mygo.VibrancyMica,
-		Width:         popup.TrayMenuWidth,
-		Height:        popup.TrayMenuHeight,
+		Transparent:   true,
+		DisableShadow: true,
+		Width:         popup.TrayMenuWidth + popup.TrayMenuShell.PadX(),
+		Height:        popup.TrayMenuHeight + popup.TrayMenuShell.PadY(),
 		DisableResize: true,
 		Content:       ui.View(a.trayMenu.View),
 	})
@@ -228,9 +235,9 @@ func (a *app) ready() {
 	a.makePanel()
 	a.makeLauncher()
 	a.makeTrayMenu()
-	a.pmo = newMotion(a.panel, &a.pop.Look, popup.Width)
-	a.lmo = newMotion(a.lwin, &a.lau.Look, popup.LauncherWidth)
-	a.tmo = newMotion(a.trayWin, &a.trayMenu.Look, popup.TrayMenuWidth)
+	a.pmo = newMotion(a.panel, &a.pop.Look, popup.PopupShell, popup.Width)
+	a.lmo = newMotion(a.lwin, &a.lau.Look, popup.LauncherShell, popup.LauncherWidth)
+	a.tmo = newMotion(a.trayWin, &a.trayMenu.Look, popup.TrayMenuShell, popup.TrayMenuWidth)
 
 	// Start Syrtis usage engine background service (env vars applied before first FFI call).
 	a.usageSvc = usage.NewService(a.dataConfig(), func(snap *usage.Snapshot) {
@@ -239,9 +246,13 @@ func (a *app) ready() {
 			if a.pmo.visible() {
 				a.panel.Update(func() { a.pop.Usage = snap })
 			}
+			if a.dmo.visible() {
+				a.dwin.Update(func() { a.dash.Usage = snap })
+			}
 		})
 		a.warmUsage(snap)
 	})
+	a.makeDashboard()
 	a.usageSnap = a.usageSvc.Snapshot()
 	a.pop.Usage = a.usageSnap
 	a.pmo.onShow = func() { a.usageSvc.SetVisible(true) }

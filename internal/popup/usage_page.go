@@ -156,7 +156,7 @@ func (p *Popup) usageHeader(c *ui.Context, snap *usage.Snapshot) {
 		}
 		ui.Box(c).Size(7, 7).Radius(4).Background(dotCol)
 		rateText := usage.FormatRate(snap.TokensPerMin)
-		ui.Text(c, rateText).Font(mono).FontSize(11.5).FontWeight(500).TextColor(pal.text).SingleLine()
+		ui.Text(c, rateText).FontFeatures("tnum").FontSize(11.5).FontWeight(500).TextColor(pal.text).SingleLine()
 
 		ui.Spacer(c)
 
@@ -188,6 +188,21 @@ func (p *Popup) usageHeader(c *ui.Context, snap *usage.Snapshot) {
 				idx := slices.Index(opts, p.uui.year)
 				p.uui.year = opts[(idx+1)%len(opts)]
 				p.notifyUsageScope()
+			}
+		}
+
+		if p.OnDashboard != nil {
+			dash := ui.Row(c.Key("udash")).Height(24).Gap(5).PaddingX(9).Radius(12).Background(pal.card).Border(1, pal.cardBorder).
+				AlignItems(ui.Center).Cursor(ui.CursorPointer)
+			if dash.Hovered() {
+				dash.Background(pal.rowSel)
+			}
+			dash.Children(func() {
+				ui.Icon(c, svgChart).Size(12.5, 12.5).TextColor(pal.muted)
+				ui.Text(c, "儀表板").FontSize(11).FontWeight(500).SingleLine()
+			})
+			if dash.Clicked() {
+				p.OnDashboard()
 			}
 		}
 
@@ -372,9 +387,9 @@ func (p *Popup) overviewSummaryCard(c *ui.Context, stats usage.Stats, qsum *usag
 			// Today row
 			ui.Row(c).Gap(10).AlignItems(ui.Baseline).Children(func() {
 				ui.Text(c, "今天").Width(44).FontSize(11).TextColor(pal.muted)
-				ui.Text(c, usage.FormatTokens(stats.TodayTokens)+" tokens").Font(mono).FontSize(12).FontWeight(600)
+				ui.Text(c, usage.FormatTokens(stats.TodayTokens)+" tokens").FontFeatures("tnum").FontSize(12).FontWeight(600)
 				ui.Text(c, "·").TextColor(pal.faint)
-				ui.Text(c, usage.FormatUSD(stats.TodayCost)).Font(mono).FontSize(12).FontWeight(600).TextColor(pal.ok)
+				ui.Text(c, usage.FormatUSD(stats.TodayCost)).FontFeatures("tnum").FontSize(12).FontWeight(600).TextColor(pal.ok)
 				ui.Text(c, "API 等值").FontSize(10).TextColor(pal.faint)
 			})
 		} else {
@@ -383,7 +398,7 @@ func (p *Popup) overviewSummaryCard(c *ui.Context, stats usage.Stats, qsum *usag
 				kpi := func(k, v, sub string, col ui.Color) {
 					ui.Column(c).Grow(1).Basis(0).MinWidth(0).Gap(2).Children(func() {
 						ui.Text(c, k).FontSize(10.5).TextColor(pal.muted)
-						t := ui.Text(c, v).Font(mono).FontSize(14).FontWeight(600).SingleLine()
+						t := ui.Text(c, v).FontFeatures("tnum").FontSize(14).FontWeight(600).SingleLine()
 						if col.A > 0 {
 							t.TextColor(col)
 						}
@@ -434,7 +449,7 @@ func (p *Popup) overviewChartCard(c *ui.Context, snap *usage.Snapshot, stats usa
 		ui.Row(c).Gap(8).Children(func() {
 			col := func(val, label, sub string) {
 				ui.Column(c).Grow(1).Basis(0).MinWidth(0).Gap(1).Children(func() {
-					ui.Text(c, val).Font(mono).FontSize(15).FontWeight(700).SingleLine()
+					ui.Text(c, val).FontFeatures("tnum").FontSize(15).FontWeight(700).SingleLine()
 					ui.Text(c, label).FontSize(10.5).TextColor(pal.muted).SingleLine()
 					if sub != "" {
 						ui.Text(c, sub).FontSize(10).TextColor(pal.faint).SingleLine()
@@ -466,7 +481,7 @@ func (p *Popup) overviewChartCard(c *ui.Context, snap *usage.Snapshot, stats usa
 						})
 					}
 					if len(legend) > limit {
-						ui.Text(c, fmt.Sprintf("+%d", len(legend)-limit)).Font(mono).FontSize(10).TextColor(pal.faint)
+						ui.Text(c, fmt.Sprintf("+%d", len(legend)-limit)).FontFeatures("tnum").FontSize(10).TextColor(pal.faint)
 					}
 				})
 			}
@@ -482,7 +497,7 @@ func (p *Popup) overviewChartCard(c *ui.Context, snap *usage.Snapshot, stats usa
 						seg := b.Segments[hovSeg]
 						ui.Box(c).Size(6.5, 6.5).Radius(3.5).Background(ui.Hex(seg.Color))
 						info := formatShortDate(b.Date) + " · " + seg.Label + " · " + usage.FormatTokens(seg.Tokens) + " · " + usage.FormatUSD(seg.Cost)
-						ui.Text(c, info).Font(mono).FontSize(10.5).TextColor(pal.accent).SingleLine().Grow(1).MinWidth(0)
+						ui.Text(c, info).FontFeatures("tnum").FontSize(10.5).TextColor(pal.accent).SingleLine().Grow(1).MinWidth(0)
 					} else {
 						info := formatShortDate(b.Date) + " · "
 						if b.TotalTokens > 0 || b.TotalCost > 0 {
@@ -490,7 +505,7 @@ func (p *Popup) overviewChartCard(c *ui.Context, snap *usage.Snapshot, stats usa
 						} else {
 							info += "無用量"
 						}
-						ui.Text(c, info).Font(mono).FontSize(10.5).TextColor(pal.accent).SingleLine()
+						ui.Text(c, info).FontFeatures("tnum").FontSize(10.5).TextColor(pal.accent).SingleLine()
 					}
 				} else if len(bars) > 0 {
 					ui.Text(c, formatShortDate(bars[0].Date)).FontSize(10.5).TextColor(pal.faint)
@@ -510,7 +525,7 @@ func (p *Popup) overviewChartCard(c *ui.Context, snap *usage.Snapshot, stats usa
 					} else {
 						txt += "無用量"
 					}
-					ui.Text(c, txt).Font(mono).FontSize(10.5).TextColor(pal.accent).SingleLine()
+					ui.Text(c, txt).FontFeatures("tnum").FontSize(10.5).TextColor(pal.accent).SingleLine()
 				} else {
 					ui.Text(c, fmt.Sprintf("連續 %d 天 · 最長 %d 天", stats.Streaks.Current, stats.Streaks.Longest)).FontSize(10.5).TextColor(pal.muted)
 					ui.Spacer(c)
@@ -609,7 +624,7 @@ func (p *Popup) agentQuotaBlock(c *ui.Context, idx int, agent usage.AgentUsageSn
 			if agent.Identity != nil && agent.Identity.Plan != "" {
 				badge = agent.Identity.Plan
 			}
-			ui.Text(c, badge).Font(mono).FontSize(10).TextColor(pal.muted).Background(pal.chip).Radius(6).Padding(1, 6).SingleLine()
+			ui.Text(c, badge).FontFeatures("tnum").FontSize(10).TextColor(pal.muted).Background(pal.chip).Radius(6).Padding(1, 6).SingleLine()
 		})
 
 		if agent.Identity != nil && agent.Identity.Email != "" {
@@ -671,7 +686,7 @@ func (p *Popup) agentQuotaBlock(c *ui.Context, idx int, agent usage.AgentUsageSn
 				p.quotaProgressBar(c, wkey+"_bar", fill, rem, marker, deficit)
 
 				ui.Row(c).Gap(6).AlignItems(ui.Baseline).Children(func() {
-					ui.Text(c, amountText).Font(mono).FontSize(11).TextColor(pal.quotaLeft(rem)).SingleLine()
+					ui.Text(c, amountText).FontFeatures("tnum").FontSize(11).TextColor(pal.quotaLeft(rem)).SingleLine()
 					ui.Spacer(c)
 					if pace != nil {
 						var parts []string
@@ -777,7 +792,7 @@ func (p *Popup) usageQuotaLens(c *ui.Context, snap *usage.Snapshot) {
 						seg := b.Segments[hovSeg]
 						ui.Box(c).Size(6.5, 6.5).Radius(3.5).Background(ui.Hex(seg.Color))
 						txt := formatShortDate(b.Date) + " · " + seg.Label + " · " + usage.FormatTokens(seg.Tokens) + " · " + usage.FormatUSD(seg.Cost)
-						ui.Text(c, txt).Font(mono).FontSize(10.5).TextColor(pal.accent).SingleLine().Grow(1).MinWidth(0)
+						ui.Text(c, txt).FontFeatures("tnum").FontSize(10.5).TextColor(pal.accent).SingleLine().Grow(1).MinWidth(0)
 					} else {
 						txt := formatShortDate(b.Date) + " · "
 						if b.TotalTokens > 0 || b.TotalCost > 0 {
@@ -785,7 +800,7 @@ func (p *Popup) usageQuotaLens(c *ui.Context, snap *usage.Snapshot) {
 						} else {
 							txt += "無用量"
 						}
-						ui.Text(c, txt).Font(mono).FontSize(10.5).TextColor(pal.accent).SingleLine()
+						ui.Text(c, txt).FontFeatures("tnum").FontSize(10.5).TextColor(pal.accent).SingleLine()
 					}
 				} else if len(ql.DailyBySub) > 0 {
 					ui.Text(c, formatShortDate(ql.DailyBySub[0].Date)).FontSize(10.5).TextColor(pal.faint)
@@ -820,11 +835,11 @@ func (p *Popup) usageQuotaLens(c *ui.Context, snap *usage.Snapshot) {
 					if si > 0 {
 						ui.Box(c).Height(1).Background(pal.cardBorder)
 					}
-					ui.Column(c.Key("strip_"+strconv.Itoa(si))).Gap(4).Children(func() {
+					ui.Column(c.Key("strip_" + strconv.Itoa(si))).Gap(4).Children(func() {
 						ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 							p.agentBadge(c, st.ProviderID, 15)
 							ui.Text(c, st.DisplayTitle).FontSize(12).FontWeight(600).SingleLine().Grow(1).MinWidth(0)
-							ui.Text(c, fmt.Sprintf("%d 個窗", st.TotalCycles)).Font(mono).FontSize(10.5).TextColor(pal.muted)
+							ui.Text(c, fmt.Sprintf("%d 個窗", st.TotalCycles)).FontFeatures("tnum").FontSize(10.5).TextColor(pal.muted)
 						})
 						hov := -1
 						p.pastWindowStripChart(c, "sc_"+strconv.Itoa(si), st.Cycles, &hov)
@@ -835,7 +850,7 @@ func (p *Popup) usageQuotaLens(c *ui.Context, snap *usage.Snapshot) {
 							if cy.SpanTokens > 0 || cy.SpanCost > 0 {
 								txt += fmt.Sprintf(" · %s · %s (API 等值)", usage.FormatTokens(cy.SpanTokens), usage.FormatUSD(cy.SpanCost))
 							}
-							ui.Text(c, txt).Font(mono).FontSize(10.5).TextColor(pal.accent).SingleLine()
+							ui.Text(c, txt).FontFeatures("tnum").FontSize(10.5).TextColor(pal.accent).SingleLine()
 						} else {
 							status := "從未用完"
 							if st.EverRanOut {
@@ -888,7 +903,7 @@ func (p *Popup) usageQuotaLens(c *ui.Context, snap *usage.Snapshot) {
 					if v > 0 {
 						msg = fmt.Sprintf("%s %02d:00 · 累計消耗 %.1f 個額度百分點", days[hd], hh, v)
 					}
-					ui.Text(c, msg).Font(mono).FontSize(10.5).TextColor(pal.accent).SingleLine()
+					ui.Text(c, msg).FontFeatures("tnum").FontSize(10.5).TextColor(pal.accent).SingleLine()
 				}
 			})
 		}
@@ -923,7 +938,7 @@ func (p *Popup) usageModelsLens(c *ui.Context, snap *usage.Snapshot) {
 			}
 			ui.Row(c).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, fmt.Sprintf("%d 個模型 · %s · %s (API 等值)", len(filtered), usage.FormatTokens(sumTok), usage.FormatUSD(sumCost))).
-					Font(mono).FontSize(10.5).TextColor(pal.muted).SingleLine()
+					FontFeatures("tnum").FontSize(10.5).TextColor(pal.muted).SingleLine()
 				ui.Spacer(c)
 				if snap.Models != nil && snap.Models.PricingUpdatedAt != nil && *snap.Models.PricingUpdatedAt > 0 {
 					age := time.Since(time.Unix(int64(*snap.Models.PricingUpdatedAt), 0))
@@ -945,9 +960,9 @@ func (p *Popup) usageModelsLens(c *ui.Context, snap *usage.Snapshot) {
 						ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 							ui.Box(c).Size(7, 7).Radius(3.5).Background(ui.Hex(r.Color))
 							ui.Text(c, r.Model).FontSize(12).FontWeight(600).SingleLine().Grow(1).Basis(0).MinWidth(0)
-							ui.Text(c, fmt.Sprintf("%.1f%%", r.Share)).Font(mono).FontSize(10.5).TextColor(pal.muted)
-							ui.Text(c, usage.FormatTokens(r.Total)).Font(mono).FontSize(11).TextColor(pal.text)
-							ui.Text(c, usage.FormatUSD(r.Cost)).Font(mono).FontSize(11.5).FontWeight(600).TextColor(pal.ok)
+							ui.Text(c, fmt.Sprintf("%.1f%%", r.Share)).FontFeatures("tnum").FontSize(10.5).TextColor(pal.muted)
+							ui.Text(c, usage.FormatTokens(r.Total)).FontFeatures("tnum").FontSize(11).TextColor(pal.text)
+							ui.Text(c, usage.FormatUSD(r.Cost)).FontFeatures("tnum").FontSize(11.5).FontWeight(600).TextColor(pal.ok)
 						})
 						ui.Box(c).Height(3).Radius(1.5).Background(pal.track).Children(func() {
 							if frac > 0 {
@@ -960,7 +975,7 @@ func (p *Popup) usageModelsLens(c *ui.Context, snap *usage.Snapshot) {
 						if r.Reasoning > 0 {
 							detail += " · Rea " + usage.FormatTokens(r.Reasoning)
 						}
-						ui.Text(c, detail).Font(mono).FontSize(10).TextColor(pal.muted).SingleLine()
+						ui.Text(c, detail).FontFeatures("tnum").FontSize(10).TextColor(pal.muted).SingleLine()
 					})
 				}
 				if len(filtered) == 0 {
@@ -980,7 +995,7 @@ func (p *Popup) usageModelsLens(c *ui.Context, snap *usage.Snapshot) {
 				}
 			}
 			ui.Text(c, fmt.Sprintf("%d 個 Agent · %s (API 等值)", len(entries), usage.FormatUSD(totalCost))).
-				Font(mono).FontSize(10.5).TextColor(pal.muted).SingleLine()
+				FontFeatures("tnum").FontSize(10.5).TextColor(pal.muted).SingleLine()
 
 			ui.Scroll(c.Key("uagents_scroll")).Grow(1).Basis(0).MinHeight(0).Scrollbars(false).Gap(6).Children(func() {
 				for i, e := range entries {
@@ -991,7 +1006,7 @@ func (p *Popup) usageModelsLens(c *ui.Context, snap *usage.Snapshot) {
 					ui.Column(c.Key("ar_"+strconv.Itoa(i))).Gap(3).Padding(5, 6).Radius(10).Background(pal.chip.Alpha(0.42)).Children(func() {
 						ui.Row(c).Gap(6).AlignItems(ui.Baseline).Children(func() {
 							ui.Text(c, e.Agent).FontSize(12).FontWeight(600).SingleLine().Grow(1).Basis(0).MinWidth(0)
-							ui.Text(c, fmt.Sprintf("%.1f%%", share)).Font(mono).FontSize(11).TextColor(pal.muted)
+							ui.Text(c, fmt.Sprintf("%.1f%%", share)).FontFeatures("tnum").FontSize(11).TextColor(pal.muted)
 						})
 						ui.Box(c).Height(4).Radius(2).Background(pal.track).Children(func() {
 							ui.Box(c).Height(4).WidthPercent(float32(max(1.5, min(100, share)))).Radius(2).Background(pal.accent)
@@ -1003,7 +1018,7 @@ func (p *Popup) usageModelsLens(c *ui.Context, snap *usage.Snapshot) {
 						ui.Row(c).Gap(6).AlignItems(ui.Baseline).Children(func() {
 							ui.Text(c, strings.Join(clientLabels, " · ")).FontSize(10).TextColor(pal.muted).SingleLine().Grow(1).Basis(0).MinWidth(0)
 							ui.Text(c, fmt.Sprintf("%s 則 · %s · %s", formatIntComma(int64(e.Messages)), usage.FormatTokens(e.Total), usage.FormatUSD(e.Cost))).
-								Font(mono).FontSize(10.5).TextColor(pal.text).SingleLine()
+								FontFeatures("tnum").FontSize(10.5).TextColor(pal.text).SingleLine()
 						})
 					})
 				}
@@ -1028,7 +1043,7 @@ func (p *Popup) usageDailyLens(c *ui.Context, snap *usage.Snapshot) {
 		tile := func(k, v string) {
 			ui.Column(c).Grow(1).Basis(0).MinWidth(0).Gap(1).Padding(7, 8).Radius(cardRadius).Background(pal.card).Border(1, pal.cardBorder).Children(func() {
 				ui.Text(c, k).FontSize(10).TextColor(pal.muted).SingleLine()
-				ui.Text(c, v).Font(mono).FontSize(12.5).FontWeight(600).SingleLine()
+				ui.Text(c, v).FontFeatures("tnum").FontSize(12.5).FontWeight(600).SingleLine()
 			})
 		}
 		tile("目前連續", fmt.Sprintf("%d 天", stats.Streaks.Current))
@@ -1077,7 +1092,7 @@ func (p *Popup) usageDailyLens(c *ui.Context, snap *usage.Snapshot) {
 				if p.uui.dailyMode == 1 {
 					dateLabel = formatMonthKey(row.Key)
 				}
-				ui.Column(c.Key("pr_"+row.Key)).Gap(3).Children(func() {
+				ui.Column(c.Key("pr_" + row.Key)).Gap(3).Children(func() {
 					hdr := ui.Row(c.Key("prh_"+row.Key)).Gap(6).Padding(5, 6).Radius(9).AlignItems(ui.Center).Cursor(ui.CursorPointer)
 					if exp {
 						hdr.Background(pal.rowSel)
@@ -1096,8 +1111,8 @@ func (p *Popup) usageDailyLens(c *ui.Context, snap *usage.Snapshot) {
 							meta += " · " + formatIntComma(row.Turns) + " 互動"
 						}
 						ui.Text(c, meta).FontSize(10.5).TextColor(pal.muted).SingleLine().Grow(1).Basis(0).MinWidth(0)
-						ui.Text(c, usage.FormatTokens(row.Tokens)).Font(mono).FontSize(11).TextColor(pal.muted).Width(50).TextAlign(ui.End).SingleLine()
-						ui.Text(c, usage.FormatUSD(row.Cost)).Font(mono).FontSize(11.5).FontWeight(600).TextColor(pal.text).Width(62).TextAlign(ui.End).SingleLine()
+						ui.Text(c, usage.FormatTokens(row.Tokens)).FontFeatures("tnum").FontSize(11).TextColor(pal.muted).Width(50).TextAlign(ui.End).SingleLine()
+						ui.Text(c, usage.FormatUSD(row.Cost)).FontFeatures("tnum").FontSize(11.5).FontWeight(600).TextColor(pal.text).Width(62).TextAlign(ui.End).SingleLine()
 					})
 					if hdr.Clicked() {
 						p.uui.expandedPeriod[row.Key] = !exp
@@ -1106,11 +1121,11 @@ func (p *Popup) usageDailyLens(c *ui.Context, snap *usage.Snapshot) {
 					if exp {
 						ui.Column(c).Gap(3).Padding(2, 6, 4, 20).Children(func() {
 							for mi, ml := range row.Models {
-								ui.Row(c.Key(row.Key+"_m"+strconv.Itoa(mi))).Gap(6).AlignItems(ui.Center).Children(func() {
+								ui.Row(c.Key(row.Key + "_m" + strconv.Itoa(mi))).Gap(6).AlignItems(ui.Center).Children(func() {
 									ui.Box(c).Size(6.5, 6.5).Radius(3.5).Background(ui.Hex(ml.Color))
 									ui.Text(c, ml.Model).FontSize(11).TextColor(pal.text).SingleLine().Grow(1).Basis(0).MinWidth(0)
-									ui.Text(c, usage.FormatTokens(ml.Tokens)).Font(mono).FontSize(10.5).TextColor(pal.muted).Width(50).TextAlign(ui.End).SingleLine()
-									ui.Text(c, usage.FormatUSD(ml.Cost)).Font(mono).FontSize(11).TextColor(pal.text).Width(62).TextAlign(ui.End).SingleLine()
+									ui.Text(c, usage.FormatTokens(ml.Tokens)).FontFeatures("tnum").FontSize(10.5).TextColor(pal.muted).Width(50).TextAlign(ui.End).SingleLine()
+									ui.Text(c, usage.FormatUSD(ml.Cost)).FontFeatures("tnum").FontSize(11).TextColor(pal.text).Width(62).TextAlign(ui.End).SingleLine()
 								})
 							}
 						})
@@ -1168,8 +1183,8 @@ func (p *Popup) usageHourlyLens(c *ui.Context, snap *usage.Snapshot) {
 					}
 					isPeak := h == dist.PeakHour && dist.MaxTokens > 0
 					empty := slot.Tokens == 0 && slot.Cost == 0
-					ui.Row(c.Key("hd_"+strconv.Itoa(h))).Height(17).Gap(7).AlignItems(ui.Center).Children(func() {
-						lbl := ui.Text(c, fmt.Sprintf("%02d:00", h)).Font(mono).FontSize(10.5).Width(34).SingleLine()
+					ui.Row(c.Key("hd_" + strconv.Itoa(h))).Height(17).Gap(7).AlignItems(ui.Center).Children(func() {
+						lbl := ui.Text(c, fmt.Sprintf("%02d:00", h)).FontFeatures("tnum").FontSize(10.5).Width(34).SingleLine()
 						if isPeak {
 							lbl.TextColor(pal.accent).FontWeight(600)
 						} else if empty {
@@ -1192,8 +1207,8 @@ func (p *Popup) usageHourlyLens(c *ui.Context, snap *usage.Snapshot) {
 						} else if isPeak {
 							costCol = pal.accent
 						}
-						ui.Text(c, usage.FormatTokens(slot.Tokens)).Font(mono).FontSize(10.5).TextColor(tokCol).Width(44).TextAlign(ui.End).SingleLine()
-						ui.Text(c, usage.FormatUSD(slot.Cost)).Font(mono).FontSize(10.5).TextColor(costCol).Width(56).TextAlign(ui.End).SingleLine()
+						ui.Text(c, usage.FormatTokens(slot.Tokens)).FontFeatures("tnum").FontSize(10.5).TextColor(tokCol).Width(44).TextAlign(ui.End).SingleLine()
+						ui.Text(c, usage.FormatUSD(slot.Cost)).FontFeatures("tnum").FontSize(10.5).TextColor(costCol).Width(56).TextAlign(ui.End).SingleLine()
 					})
 				}
 			})
@@ -1215,15 +1230,15 @@ func (p *Popup) usageHourlyLens(c *ui.Context, snap *usage.Snapshot) {
 					if len(shortSlot) >= 16 {
 						shortSlot = strings.ReplaceAll(shortSlot[5:16], "-", "/")
 					}
-					ui.Row(c.Key("ht_"+strconv.Itoa(i))).Height(22).Gap(7).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, shortSlot).Font(mono).FontSize(10.5).TextColor(pal.muted).Width(74).SingleLine()
+					ui.Row(c.Key("ht_" + strconv.Itoa(i))).Height(22).Gap(7).AlignItems(ui.Center).Children(func() {
+						ui.Text(c, shortSlot).FontFeatures("tnum").FontSize(10.5).TextColor(pal.muted).Width(74).SingleLine()
 						ui.Box(c).Grow(1).Basis(0).MinWidth(0).Height(6).Radius(3).Background(pal.track).Children(func() {
 							if frac > 0.005 {
 								ui.Box(c).Height(6).WidthPercent(float32(max(2, frac*100))).Radius(3).Background(pal.accent)
 							}
 						})
-						ui.Text(c, usage.FormatTokens(it.Total)).Font(mono).FontSize(10.5).TextColor(pal.muted).Width(42).TextAlign(ui.End).SingleLine()
-						ui.Text(c, usage.FormatUSD(it.Cost)).Font(mono).FontSize(10.5).TextColor(pal.text).Width(54).TextAlign(ui.End).SingleLine()
+						ui.Text(c, usage.FormatTokens(it.Total)).FontFeatures("tnum").FontSize(10.5).TextColor(pal.muted).Width(42).TextAlign(ui.End).SingleLine()
+						ui.Text(c, usage.FormatUSD(it.Cost)).FontFeatures("tnum").FontSize(10.5).TextColor(pal.text).Width(54).TextAlign(ui.End).SingleLine()
 					})
 				}
 				if len(items) == 0 {

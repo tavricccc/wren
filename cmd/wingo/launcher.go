@@ -26,9 +26,10 @@ func (a *app) makeLauncher() {
 		Panel:         true,
 		Hidden:        true,
 		Frameless:     true,
-		Vibrancy:      mygo.VibrancyMica,
-		Width:         popup.LauncherWidth,
-		Height:        120,
+		Transparent:   true,
+		DisableShadow: true,
+		Width:         popup.LauncherWidth + popup.LauncherShell.PadX(),
+		Height:        120 + popup.LauncherShell.PadY(),
 		DisableResize: true,
 		Content:       ui.View(a.lau.View),
 	})
@@ -75,7 +76,7 @@ func (a *app) showLauncher(q string) {
 		x := area.X + (area.Width-popup.LauncherWidth)/2
 		y := area.Y + area.Height/5
 		a.lmo.setAnchor(x, y, -14)
-		a.lwin.SetPosition(x, y)
+		a.lwin.SetPosition(x-int(popup.LauncherShell.Pad[0]), y-int(popup.LauncherShell.Pad[1]))
 	}
 	a.lmo.show()
 	if time.Since(a.indexedAt) > 5*time.Minute {

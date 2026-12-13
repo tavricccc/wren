@@ -13,7 +13,7 @@ import (
 // glaze puts glass under w, which then draws a clear panel; without it
 // (WINGO_NOGLASS, or no composition) the panel stays solid.
 func glaze(w *mygo.Window, look *popup.Look) *glass.Glass {
-	return glazeWith(w, look, popup.Radius, popup.Pad)
+	return glazeWith(w, look, popup.PopupShell.Radius, popup.PopupShell.Pad)
 }
 
 // glazeWith attaches rounded frosted glass with explicit corner radius and shadow padding.

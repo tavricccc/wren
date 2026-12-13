@@ -218,27 +218,6 @@ func (p *Popup) settingsPage(c *ui.Context) {
 				}
 			})
 
-			p.settingRow(c, "等寬字體", func() {
-				if p.set.monoFonts == nil {
-					p.set.fonts, p.set.monoFonts = CollectFontChoices()
-				}
-				cur := prefs.MonoFont
-				if cur == "" {
-					cur = defaultFontLabel
-				}
-				if ui.Select(c.Key("monoFontSel"), &cur, p.set.monoFonts).Width(178).Changed() {
-					if cur == defaultFontLabel {
-						cur = ""
-					}
-					prefs.MonoFont = cur
-					SetMonoFont(cur)
-					if p.Host.SetMonoFont != nil {
-						p.Host.SetMonoFont(cur)
-					}
-					p.Host.Save()
-				}
-			})
-
 			p.settingRow(c, "網路單位", func() {
 				sel := 0
 				if prefs.NetBits {
@@ -453,7 +432,7 @@ func (p *Popup) settingsSection(c *ui.Context, title string, body func()) {
 }
 
 func (p *Popup) settingRow(c *ui.Context, label string, control func()) {
-	ui.Row(c.Key("sr_"+label)).AlignItems(ui.Center).Gap(10).MinHeight(32).Children(func() {
+	ui.Row(c.Key("sr_" + label)).AlignItems(ui.Center).Gap(10).MinHeight(32).Children(func() {
 		ui.Text(c, label).FontSize(12.5).Grow(1).MinWidth(0)
 		control()
 	})
@@ -462,7 +441,7 @@ func (p *Popup) settingRow(c *ui.Context, label string, control func()) {
 func (p *Popup) pillSegment(c *ui.Context, id string, labels []string, selected *int) bool {
 	pal := p.pal
 	changed := false
-	ui.Row(c.Key("seg_"+id)).Gap(2).Padding(2).Radius(99).Background(pal.chip).Children(func() {
+	ui.Row(c.Key("seg_" + id)).Gap(2).Padding(2).Radius(99).Background(pal.chip).Children(func() {
 		for i, lbl := range labels {
 			pill := ui.Text(c.Key(id+"_"+strconv.Itoa(i)), lbl).FontSize(11.5).FontWeight(500).
 				Padding(3, 9).Radius(99).Cursor(ui.CursorPointer).SingleLine()
@@ -497,7 +476,7 @@ func (p *Popup) agentDirRow(c *ui.Context, spec usage.AgentDirSpec, cfg usage.Da
 			ui.Box(c).Size(6, 6).Radius(3).Background(dotCol)
 			ui.Text(c, spec.Label).FontSize(12).FontWeight(500).SingleLine()
 			if spec.EnvVar != "" {
-				ui.Text(c, spec.EnvVar).Font(mono).FontSize(10).TextColor(pal.faint).SingleLine()
+				ui.Text(c, spec.EnvVar).FontFeatures("tnum").FontSize(10).TextColor(pal.faint).SingleLine()
 			}
 			ui.Spacer(c)
 			if overridden {
@@ -519,7 +498,7 @@ func (p *Popup) agentDirRow(c *ui.Context, spec usage.AgentDirSpec, cfg usage.Da
 		})
 
 		if spec.ReadOnly {
-			ui.Text(c, effPath).Font(mono).FontSize(10.5).TextColor(pal.muted).SingleLine().TruncateMiddle()
+			ui.Text(c, effPath).FontFeatures("tnum").FontSize(10.5).TextColor(pal.muted).SingleLine().TruncateMiddle()
 			return
 		}
 
@@ -528,7 +507,7 @@ func (p *Popup) agentDirRow(c *ui.Context, spec usage.AgentDirSpec, cfg usage.Da
 			box := ui.Row(c).Grow(1).Basis(0).MinWidth(0).Padding(4, 8).Radius(8).Background(pal.code).Border(1, pal.cardBorder)
 			var in ui.Element
 			box.Children(func() {
-				in = ui.TextInputBase(c.Key("di_"+spec.ID), &draft).Grow(1).Font(mono).FontSize(11).
+				in = ui.TextInputBase(c.Key("di_"+spec.ID), &draft).Grow(1).FontFeatures("tnum").FontSize(11).
 					Placeholder(effPath).PlaceholderColor(pal.faint)
 			})
 			p.set.dirDrafts[spec.ID] = draft
@@ -567,8 +546,8 @@ func (p *Popup) extraDirItemRow(c *ui.Context, idx int, ed settings.ExtraDir) {
 	pal := p.pal
 	prefs := p.Host.Prefs
 	ui.Row(c.Key("ed_"+strconv.Itoa(idx))).Gap(6).Padding(5, 8).Radius(9).Background(pal.chip).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, ed.Client).Font(mono).FontSize(10.5).TextColor(pal.accent).Background(pal.accentBg).Radius(5).Padding(1, 5).SingleLine()
-		ui.Text(c, ed.Path).Font(mono).FontSize(11).TextColor(pal.text).SingleLine().TruncateMiddle().Grow(1).Basis(0).MinWidth(0)
+		ui.Text(c, ed.Client).FontFeatures("tnum").FontSize(10.5).TextColor(pal.accent).Background(pal.accentBg).Radius(5).Padding(1, 5).SingleLine()
+		ui.Text(c, ed.Path).FontFeatures("tnum").FontSize(11).TextColor(pal.text).SingleLine().TruncateMiddle().Grow(1).Basis(0).MinWidth(0)
 		del := ui.Text(c.Key("edel_"+strconv.Itoa(idx)), "✕").FontSize(11).TextColor(pal.muted).Padding(1, 5).Radius(5).Cursor(ui.CursorPointer)
 		if del.Hovered() {
 			del.Background(pal.dangerBg).TextColor(pal.danger)
@@ -589,7 +568,7 @@ func (p *Popup) claudeDirItemRow(c *ui.Context, idx int, dir string) {
 			dotCol = ui.Hex("#4ade80")
 		}
 		ui.Box(c).Size(6, 6).Radius(3).Background(dotCol)
-		ui.Text(c, dir).Font(mono).FontSize(11).TextColor(pal.text).SingleLine().TruncateMiddle().Grow(1).Basis(0).MinWidth(0)
+		ui.Text(c, dir).FontFeatures("tnum").FontSize(11).TextColor(pal.text).SingleLine().TruncateMiddle().Grow(1).Basis(0).MinWidth(0)
 		del := ui.Text(c.Key("cdel_"+strconv.Itoa(idx)), "✕").FontSize(11).TextColor(pal.muted).Padding(1, 5).Radius(5).Cursor(ui.CursorPointer)
 		if del.Hovered() {
 			del.Background(pal.dangerBg).TextColor(pal.danger)
@@ -605,7 +584,7 @@ func (p *Popup) inlinePathBox(c *ui.Context, key string, val *string, placeholde
 	pal := p.pal
 	var in ui.Element
 	ui.Row(c).Grow(1).Basis(0).MinWidth(0).Padding(5, 8).Radius(8).Background(pal.code).Border(1, pal.cardBorder).Children(func() {
-		in = ui.TextInputBase(c.Key(key), val).Grow(1).Font(mono).FontSize(11).
+		in = ui.TextInputBase(c.Key(key), val).Grow(1).FontFeatures("tnum").FontSize(11).
 			Placeholder(placeholder).PlaceholderColor(pal.faint)
 	})
 	return in
@@ -646,8 +625,8 @@ func (p *Popup) currentDataConfig() usage.DataConfig {
 		extra[i] = usage.ExtraDir{Client: e.Client, Path: e.Path}
 	}
 	return usage.DataConfig{
-		AgentDirs:       pr.AgentDirs,
-		ExtraDirs:       extra,
+		AgentDirs:         pr.AgentDirs,
+		ExtraDirs:         extra,
 		ClaudeConfigDir:   pr.ClaudeConfigDirs,
 		AntigravityRemote: pr.AntigravityRemote,
 		AntigravityIDE:    pr.AntigravityIDE,
@@ -684,7 +663,7 @@ func (p *Popup) hotkeyField(c *ui.Context) {
 	}
 	rec := p.set.recording
 	f.Children(func() {
-		t := ui.Text(c, label).Font(mono).FontSize(11.5)
+		t := ui.Text(c, label).FontFeatures("tnum").FontSize(11.5)
 		if rec {
 			t.TextColor(pal.accent)
 		}

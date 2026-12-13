@@ -6,14 +6,11 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// The tray menu's panel, inside TrayMenuShell's room for its shadow.
 const (
-	TrayMenuRadius = 22
 	TrayMenuWidth  = 216
-	TrayMenuHeight = 162
+	TrayMenuHeight = 198
 )
-
-// TrayMenuPad is the shadow room around the tray menu window.
-var TrayMenuPad = [4]float32{22, 16, 22, 30}
 
 // TrayMenuItem describes one actionable row in the custom glass tray menu.
 type TrayMenuItem struct {
@@ -31,6 +28,7 @@ type TrayMenu struct {
 	Look
 	Close      func()
 	OnMonitor  func()
+	OnUsage    func()
 	OnLauncher func()
 	OnSettings func()
 	OnQuit     func()
@@ -51,6 +49,7 @@ func (m *TrayMenu) items() []TrayMenuItem {
 	}
 	return []TrayMenuItem{
 		{ID: "monitor", Label: "監控", Icon: svgMonitor, Action: m.OnMonitor},
+		{ID: "usage", Label: "用量", Icon: svgChart, Action: m.OnUsage},
 		{ID: "launcher", Label: "啟動器", Hint: hint, Icon: svgSearch, Action: m.OnLauncher},
 		{ID: "settings", Label: "設定…", Hint: "Ctrl+,", Icon: svgGear, Action: m.OnSettings},
 		{ID: "quit", Label: "結束", Icon: svgPower, Danger: true, Divider: true, Action: m.OnQuit},
@@ -101,16 +100,14 @@ func (m *TrayMenu) View(c *ui.Context) {
 		return
 	}
 
-	root := ui.Column(c).Fill().Padding(6).Gap(2).Background(pal.panel).
-		Font(sans).TextColor(pal.text).FontSize(13)
-	root.Opacity(1 - m.Dim)
+	root := frame(c, TrayMenuShell, pal, m.Dim, m.Close).Padding(6).Gap(2).FontSize(13)
 
 	root.Children(func() {
 		for i, it := range items {
 			if it.Divider {
 				ui.Box(c).Height(1).Margin(3, 8).Background(pal.cardBorder)
 			}
-			row := ui.Row(c.Key("tm_"+strconv.Itoa(i)+"_"+it.ID)).Height(34).PaddingX(10).Gap(9).Radius(6).
+			row := ui.Row(c.Key("tm_" + strconv.Itoa(i) + "_" + it.ID)).Height(34).PaddingX(10).Gap(9).Radius(10).
 				AlignItems(ui.Center).Cursor(ui.CursorPointer)
 			hov := row.Hovered()
 			if hov {
@@ -141,7 +138,7 @@ func (m *TrayMenu) View(c *ui.Context) {
 				}
 				ui.Text(c, it.Label).FontSize(13).FontWeight(500).TextColor(txtCol).Grow(1).SingleLine()
 				if it.Hint != "" {
-					ui.Text(c, it.Hint).Font(mono).FontSize(10.5).TextColor(pal.muted).SingleLine()
+					ui.Text(c, it.Hint).FontFeatures("tnum").FontSize(10.5).TextColor(pal.muted).SingleLine()
 				}
 			})
 			if row.Clicked() {

@@ -43,12 +43,12 @@ func (a *app) makeSettingsHost() *popup.SettingsHost {
 			if a.trayMenu != nil {
 				a.trayMenu.Accent = accent
 			}
+			if a.dash != nil {
+				a.dash.Accent = accent
+			}
 		},
 		SetFont: func(font string) {
 			popup.SetFont(font)
-		},
-		SetMonoFont: func(font string) {
-			popup.SetMonoFont(font)
 		},
 		SetNetBits: func(bits bool) {
 			popup.NetBits = bits
@@ -161,6 +161,9 @@ func (a *app) restyle() {
 	}
 	if a.trayWin != nil {
 		a.trayWin.Invalidate()
+	}
+	if a.dwin != nil {
+		a.dwin.Invalidate()
 	}
 }
 

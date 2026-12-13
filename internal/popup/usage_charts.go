@@ -291,7 +291,7 @@ func (p *Popup) barChartTooltip(c *ui.Context, key string, anchor ui.Element, ba
 				ui.Spacer(c)
 				if bar.TotalTokens > 0 || bar.TotalCost > 0 {
 					tot := usage.FormatTokens(bar.TotalTokens) + " · " + usage.FormatUSD(bar.TotalCost)
-					ui.Text(c, tot).Font(mono).FontSize(10.5).TextColor(pal.muted).SingleLine()
+					ui.Text(c, tot).FontFeatures("tnum").FontSize(10.5).TextColor(pal.muted).SingleLine()
 				} else {
 					ui.Text(c, "無用量").FontSize(10.5).TextColor(pal.faint).SingleLine()
 				}
@@ -309,8 +309,8 @@ func (p *Popup) barChartTooltip(c *ui.Context, key string, anchor ui.Element, ba
 						row.Children(func() {
 							ui.Box(c).Size(6.5, 6.5).Radius(3.5).Background(ui.Hex(seg.Color))
 							lbl := ui.Text(c, seg.Label).FontSize(10.5).SingleLine().Grow(1).Basis(0).MinWidth(0)
-							tok := ui.Text(c, usage.FormatTokens(seg.Tokens)).Font(mono).FontSize(10.5).SingleLine()
-							cost := ui.Text(c, usage.FormatUSD(seg.Cost)).Font(mono).FontSize(10.5).SingleLine()
+							tok := ui.Text(c, usage.FormatTokens(seg.Tokens)).FontFeatures("tnum").FontSize(10.5).SingleLine()
+							cost := ui.Text(c, usage.FormatUSD(seg.Cost)).FontFeatures("tnum").FontSize(10.5).SingleLine()
 							if isHov {
 								lbl.FontWeight(600).TextColor(pal.text)
 								tok.FontWeight(600).TextColor(pal.accent)
@@ -326,8 +326,8 @@ func (p *Popup) barChartTooltip(c *ui.Context, key string, anchor ui.Element, ba
 						ui.Row(c).Gap(6).Padding(2, 4).AlignItems(ui.Center).Children(func() {
 							ui.Box(c).Size(6.5, 6.5).Radius(3.5).Background(pal.faint)
 							ui.Text(c, fmt.Sprintf("+%d 其他", extraCount)).FontSize(10).TextColor(pal.faint).SingleLine().Grow(1).Basis(0).MinWidth(0)
-							ui.Text(c, usage.FormatTokens(extraTokens)).Font(mono).FontSize(10).TextColor(pal.faint).SingleLine()
-							ui.Text(c, usage.FormatUSD(extraCost)).Font(mono).FontSize(10).TextColor(pal.faint).SingleLine()
+							ui.Text(c, usage.FormatTokens(extraTokens)).FontFeatures("tnum").FontSize(10).TextColor(pal.faint).SingleLine()
+							ui.Text(c, usage.FormatUSD(extraCost)).FontFeatures("tnum").FontSize(10).TextColor(pal.faint).SingleLine()
 						})
 					}
 				})

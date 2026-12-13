@@ -9,12 +9,15 @@ import (
 	"wingo/internal/popup"
 )
 
-// motion animates a Mica panel's entrance and exit by sliding it vertically
+// motion animates a panel's entrance and exit by sliding it vertically
 // into place (with a gentle spring on enter and smooth glide on exit) while
-// fading its content; its height follows a critically damped spring.
+// fading its content; its height follows a critically damped spring. The
+// window is the panel with its shell's room for the shadow around it:
+// anchors and sizes are the panel's.
 type motion struct {
 	win    *mygo.Window
 	look   *popup.Look
+	shell  popup.Shell
 	onShow func()
 	onHide func()
 
@@ -43,9 +46,9 @@ var (
 	easeSmooth = popup.EaseSmooth
 )
 
-// newMotion moves win, whose panel is width DIPs wide.
-func newMotion(win *mygo.Window, look *popup.Look, width int) *motion {
-	m := &motion{win: win, look: look, width: width}
+// newMotion moves win, whose panel is width DIPs wide inside shell.
+func newMotion(win *mygo.Window, look *popup.Look, shell popup.Shell, width int) *motion {
+	m := &motion{win: win, look: look, shell: shell, width: width}
 	m.look.Dim = 1
 	return m
 }
@@ -194,11 +197,12 @@ func (m *motion) stepResize() {
 
 func (m *motion) setSize() {
 	h := int(math.Round(m.h))
-	m.win.SetContentSize(m.width, h)
+	m.win.SetContentSize(m.width+m.shell.PadX(), h+m.shell.PadY())
 }
 
 func (m *motion) apply() {
-	m.win.SetPosition(m.baseX, m.baseY+int(math.Round(m.offset)))
+	x, y := m.baseX-int(m.shell.Pad[0]), m.baseY-int(m.shell.Pad[1])
+	m.win.SetPosition(x, y+int(math.Round(m.offset)))
 	m.look.Dim = float32(1 - m.opacity)
 	m.win.Invalidate()
 }
