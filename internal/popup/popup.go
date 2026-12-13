@@ -496,7 +496,7 @@ func (p *Popup) monitorTiles(c *ui.Context) {
 		}
 		p.loadTile(c, "gpu", "GPU", st.GPU, st.GPUTemp, pal.gpuTemp(st.GPUTemp), gpuSub)
 		divider()
-		p.rateTile(c, "net", "網路", "下載", "上傳", st.NetDown, st.NetUp, true, pal.seriesColor(1))
+		p.rateTile(c, "net", "網路", "下載", "上傳", st.NetDown, st.NetUp, true, pal.seriesColor(2))
 		divider()
 		p.rateTile(c, "disk", "磁碟", "寫入", "讀取", st.DiskWrite, st.DiskRead, false, pal.seriesColor(5))
 	})
