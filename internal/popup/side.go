@@ -221,25 +221,108 @@ func (p *Popup) ports(c *ui.Context) {
 	})
 }
 
-// details replaces the side card's content with one process.
+// details replaces the side card's content with one process: who it is
+// and the actions on it, its load, the facts, the command, its children.
 func (p *Popup) details(c *ui.Context, pr *proc.Process) {
 	pal := p.pal
 	now := p.Data.Procs.At
+	iconBtn := func(id string, icon *ui.SVG, tip string, fn func()) {
+		b := ui.Box(c.Key(id)).Size(30, 30).Radius(9).Center().Cursor(ui.CursorPointer).Tooltip(tip)
+		if b.Hovered() {
+			b.Background(pal.row)
+		}
+		b.Children(func() { ui.Icon(c, icon).Size(15, 15).TextColor(pal.muted) })
+		if b.Clicked() {
+			fn()
+		}
+	}
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-		p.icon(c, pr, 28)
-		ui.Column(c).Grow(1).Basis(0).MinWidth(0).Gap(2).Children(func() {
-			ui.Text(c, pr.Short()).FontSize(14).FontWeight(600).SingleLine()
+		p.icon(c, pr, 30)
+		ui.Column(c).Grow(1).Basis(0).MinWidth(0).Gap(1).Children(func() {
+			ui.Text(c, pr.Short()).FontSize(14.5).FontWeight(600).SingleLine()
 			sub := fmt.Sprintf("PID %d", pr.PID)
 			if pr.User != "" {
 				sub += " · " + proc.ShortUser(pr.User)
 			}
-			ui.Text(c, sub).FontFeatures("tnum").FontSize(11).TextColor(pal.muted)
+			ui.Text(c, sub).FontFeatures("tnum").FontSize(11).TextColor(pal.muted).SingleLine()
 		})
-		if ui.Text(c.Key("close"), "✕").Padding(2, 8).Radius(7).Background(pal.chip).Cursor(ui.CursorPointer).Clicked() {
-			p.hasSel = false
-		}
+		iconBtn("open", svgFolder, "開啟資料夾", func() {
+			if pr.Cwd != "" {
+				openFolder(pr.Cwd)
+			} else if pr.Path != "" {
+				openFolder(pr.Path[:strings.LastIndexAny(pr.Path, `\/`)+1])
+			}
+		})
+		iconBtn("copy", svgCopy, "複製指令", func() { mygo.Clipboard.WriteText(pr.Cmd) })
+		iconBtn("close", svgClose, "關閉 (Esc)", func() { p.hasSel = false })
 	})
-	ui.Scroll(c.Key("detail")).Grow(1).Basis(0).MinHeight(0).Scrollbars(false).Gap(10).Children(func() {
+
+	ui.Scroll(c.Key("detail")).Grow(1).Basis(0).MinHeight(0).Scrollbars(false).Gap(14).MarginTop(4).Children(func() {
+		// load
+		ui.Row(c).Children(func() {
+			stat := func(k, v string) {
+				ui.Column(c).Grow(1).Basis(0).MinWidth(0).Gap(2).Children(func() {
+					ui.Text(c, k).FontSize(11).TextColor(pal.muted).SingleLine()
+					ui.Text(c, v).FontFeatures("tnum").FontSize(16).FontWeight(600).SingleLine()
+				})
+			}
+			stat("CPU", pct(pr.CPU))
+			stat("RAM", bytesShort(float64(pr.Mem)))
+			stat("磁碟", bytesShort(pr.ReadRate+pr.WriteRate)+"/s")
+			if pr.NetRate >= 0 {
+				stat("網路", netShort(pr.NetRate)+"/s")
+			} else {
+				stat("GPU", pct(max(pr.GPU, 0)))
+			}
+		})
+		ui.Box(c).Height(1).Background(pal.cardBorder)
+
+		// facts
+		ui.Column(c).Gap(9).Children(func() {
+			kv := func(k string, v func()) {
+				ui.Row(c).Gap(12).AlignItems(ui.Start).Children(func() {
+					ui.Text(c, k).Width(40).FontSize(11.5).TextColor(pal.muted).SingleLine()
+					ui.Row(c).Grow(1).Basis(0).MinWidth(0).Wrap().Gap(4).AlignItems(ui.Center).Children(v)
+				})
+			}
+			if !pr.Started.IsZero() {
+				kv("執行", func() {
+					ui.Text(c, durLong(now.Sub(pr.Started))).FontFeatures("tnum")
+					ui.Text(c, "· "+pr.Started.Format("01/02 15:04")).FontFeatures("tnum").TextColor(pal.muted)
+				})
+			}
+			if pr.Cwd != "" {
+				kv("目錄", func() { ui.Text(c, pr.Cwd).SingleLine().TruncateMiddle().Grow(1).Basis(0).MinWidth(0) })
+			}
+			if len(pr.Ports) > 0 {
+				kv("Port", func() {
+					ports := slices.Clone(pr.Ports)
+					slices.Sort(ports)
+					for _, port := range ports {
+						ui.Text(c, strconv.Itoa(int(port))).FontFeatures("tnum").FontSize(11.5).FontWeight(500).
+							Background(pal.chip).Radius(6).Padding(1, 7).SingleLine()
+					}
+				})
+			}
+			if chain := pr.Chain(); len(chain) > 1 {
+				kv("來自", func() {
+					for i, q := range chain[:len(chain)-1] {
+						if i > 0 {
+							ui.Text(c, "›").TextColor(pal.faint)
+						}
+						t := ui.Text(c.Key("ch"+strconv.Itoa(int(q.PID))), q.Short()).Cursor(ui.CursorPointer).SingleLine()
+						if t.Hovered() {
+							t.TextColor(pal.accent)
+						}
+						if t.Clicked() {
+							p.sel = q.Key
+						}
+					}
+				})
+			}
+		})
+
+		// command
 		cmd := pr.Cmd
 		if cmd == "" {
 			cmd = pr.Path
@@ -247,121 +330,55 @@ func (p *Popup) details(c *ui.Context, pr *proc.Process) {
 		if cmd == "" {
 			cmd = "（需要系統管理員權限才能讀取）"
 		}
-		ui.Text(c, cmd).FontFeatures("tnum").FontSize(11.5).Padding(8, 10).Radius(10).Background(pal.code).MaxLines(6)
-		kv := func(k string, v func()) {
-			ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, k).Width(44).TextColor(pal.muted)
-				ui.Row(c).Grow(1).Basis(0).MinWidth(0).Gap(4).Children(v)
-			})
+		open := p.cmdOpen == pr.Key
+		cb := ui.Text(c.Key("cmd"), cmd).FontSize(11).TextColor(pal.muted).Padding(8, 10).Radius(10).Background(pal.code).Cursor(ui.CursorPointer)
+		if !open {
+			cb.MaxLines(2)
 		}
-		if pr.Cwd != "" {
-			kv("目錄", func() { ui.Text(c, pr.Cwd).FontFeatures("tnum").SingleLine().Grow(1).MinWidth(0) })
+		if cb.Hovered() {
+			cb.TextColor(pal.text)
 		}
-		if !pr.Started.IsZero() {
-			kv("啟動", func() {
-				ui.Text(c, pr.Started.Format("01/02 15:04")+" · 已執行 "+durLong(now.Sub(pr.Started)))
-			})
-		}
-		if len(pr.Ports) > 0 {
-			kv("Port", func() {
-				for _, port := range pr.Ports {
-					p.port(c, port)
-				}
-			})
-		}
-		ui.Column(c).Gap(5).Children(func() {
-			ui.Text(c, "啟動鏈").FontSize(11).TextColor(pal.muted)
-			ui.Row(c).Wrap().Gap(4).AlignItems(ui.Center).Children(func() {
-				chain := pr.Chain()
-				for i, q := range chain {
-					if i > 0 {
-						ui.Text(c, "›").TextColor(pal.faint)
-					}
-					node := ui.Text(c.Key("ch"+strconv.Itoa(int(q.PID))), strings.TrimSuffix(strings.TrimSuffix(q.Name, ".exe"), ".EXE")).
-						FontSize(11).Padding(2, 7).Radius(7).Background(pal.chip).Cursor(ui.CursorPointer)
-					if proc.AgentOf(q) != nil {
-						node.TextColor(pal.accent)
-					}
-					if q == pr {
-						node.Background(pal.accentBg)
-					}
-					if node.Clicked() {
-						p.sel = q.Key
-					}
-				}
-			})
-		})
-		ui.Row(c).Gap(6).Children(func() {
-			stat := func(k, v string) {
-				ui.Column(c).Grow(1).Basis(0).Gap(2).Padding(6, 8).Radius(10).Background(pal.chip).Children(func() {
-					ui.Text(c, k).FontSize(11).TextColor(pal.muted)
-					ui.Text(c, v).FontFeatures("tnum").FontSize(13).FontWeight(600)
-				})
-			}
-			stat("CPU", pct(pr.CPU))
-			stat("RAM", bytesShort(float64(pr.Mem)))
-			stat("Disk", bytesShort(pr.ReadRate+pr.WriteRate)+"/s")
-			if pr.NetRate >= 0 {
-				stat("Net", netShort(pr.NetRate)+"/s")
+		if cb.Clicked() {
+			if open {
+				p.cmdOpen = proc.Key{}
 			} else {
-				stat("GPU", pct(max(pr.GPU, 0)))
+				p.cmdOpen = pr.Key
 			}
-		})
+		}
+
+		// children
 		if kids := pr.Descendants(); len(kids) > 0 {
-			ui.Column(c).Gap(4).Children(func() {
-				ui.Text(c, fmt.Sprintf("子程序 %d 個", len(kids))).FontSize(11).TextColor(pal.muted)
-				ui.Row(c).Wrap().Gap(4).Children(func() {
-					for i, k := range kids {
-						if i == 12 {
-							ui.Text(c, fmt.Sprintf("+%d", len(kids)-12)).FontSize(11).TextColor(pal.muted)
-							break
-						}
-						n := ui.Text(c.Key("kid"+strconv.Itoa(int(k.PID))), k.Short()).FontSize(11).Padding(2, 7).Radius(7).Background(pal.chip).Cursor(ui.CursorPointer)
-						if n.Clicked() {
-							p.sel = k.Key
-						}
-					}
+			ui.Column(c).Gap(2).Children(func() {
+				ui.Row(c).Height(26).AlignItems(ui.Center).Children(func() {
+					p.label(c, fmt.Sprintf("子程序 %d", len(kids)))
+					ui.Spacer(c)
+					p.killButton(c, "tree", "全部結束", func() error { return proc.KillTree(pr) })
 				})
+				for i, k := range kids {
+					if i == 30 {
+						ui.Text(c, fmt.Sprintf("還有 %d 個", len(kids)-30)).FontSize(11).TextColor(pal.faint).Padding(4, 8)
+						break
+					}
+					r := ui.Row(c.Key("kid" + strconv.Itoa(int(k.PID)))).Height(28).Gap(8).PaddingX(8).Radius(8).AlignItems(ui.Center).Cursor(ui.CursorPointer)
+					if r.Hovered() {
+						r.Background(pal.row)
+					}
+					r.Children(func() {
+						p.icon(c, k, 16)
+						ui.Text(c, k.Short()).FontSize(12).SingleLine().Grow(1).Basis(0).MinWidth(0)
+						ui.Text(c, pct(k.CPU)).FontFeatures("tnum").FontSize(11).TextColor(pal.muted)
+						ui.Text(c, bytesShort(float64(k.Mem))).FontFeatures("tnum").FontSize(11).TextColor(pal.muted).Width(48).TextAlign(ui.End)
+					})
+					if r.Clicked() {
+						p.sel = k.Key
+					}
+				}
 			})
 		}
 	})
-	ui.Grid(c).Columns(2).Gap(6).Children(func() {
-		btn := func(id, label string, fn func()) {
-			if ui.Text(c.Key(id), label).Center().Padding(7, 10).Radius(8).Background(pal.chip).Cursor(ui.CursorPointer).Clicked() {
-				fn()
-			}
-		}
-		btn("open", "開啟資料夾", func() {
-			if pr.Cwd != "" {
-				openFolder(pr.Cwd)
-			} else if pr.Path != "" {
-				openFolder(pr.Path[:strings.LastIndexAny(pr.Path, `\/`)+1])
-			}
-		})
-		btn("copy", "複製指令", func() { mygo.Clipboard.WriteText(pr.Cmd) })
-		big := func(id, label string, act func() error) {
-			ui.Box(c).Children(func() {
-				armed := p.armed == id && time.Since(p.armedAt) < armFor
-				text, fg, bg := label, pal.danger, pal.dangerBg
-				if armed {
-					text, fg, bg = "確定？", ui.RGB(255, 255, 255), pal.dangerSolid
-				}
-				b := ui.Text(c.Key(id), text).Center().Padding(7, 10).Radius(8).TextColor(fg).Background(bg).Cursor(ui.CursorPointer)
-				if b.Clicked() {
-					if armed {
-						p.armed = ""
-						if err := act(); err != nil {
-							p.errMsg, p.errAt = err.Error(), time.Now()
-						}
-					} else {
-						p.armed, p.armedAt = id, time.Now()
-						c.After(armFor + 50*time.Millisecond)
-					}
-				}
-			})
-		}
-		big("kill", "結束", func() error { return proc.Kill(pr.Key) })
-		big("tree", "結束整棵樹", func() error { return proc.KillTree(pr) })
+	ui.Row(c).Gap(8).AlignItems(ui.Center).PaddingTop(6).Children(func() {
+		ui.Spacer(c)
+		p.killButton(c, "kill", "結束程序", func() error { return proc.Kill(pr.Key) })
 	})
 }
 

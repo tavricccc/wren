@@ -3,6 +3,7 @@ package popup
 import (
 	"fmt"
 	"log"
+	"math"
 	"net/url"
 	"path/filepath"
 	"slices"
@@ -21,10 +22,13 @@ import (
 
 const (
 	LauncherWidth = 680
-	gridCols      = 7
-	maxApps       = 6
-	maxFiles      = 5
-	maxProcs      = 8
+	// LauncherMaxHeight is the panel's tallest: the search bar over the
+	// results at their tallest. The window keeps this height.
+	LauncherMaxHeight = 64 + 1 + 4 + 468 + 10
+	gridCols          = 7
+	maxApps           = 6
+	maxFiles          = 5
+	maxProcs          = 8
 )
 
 // Launcher is the search window's state. All fields are used on the main
@@ -36,7 +40,7 @@ type Launcher struct {
 	Hide    func()
 	HideNow func()       // immediate hide without fade-out, used on launch
 	Post    func(func()) // runs fn on the main thread and redraws
-	Resize  func(h int)  // asks the window for a content height
+	Resize  func(h int)  // tells the window the panel's height, which takes the mouse
 	Look
 
 	query     string
@@ -57,8 +61,10 @@ type Launcher struct {
 	pal       *palette
 	input     ui.Handle
 	wantFocus bool
-	launched  bool // prevents duplicate launches while dismissing
-	height    int
+	launched  bool    // prevents duplicate launches while dismissing
+	height    int     // the panel's height last told to Resize
+	natural   float64 // the content's own height
+	hs        Spring  // the panel's height, following natural
 }
 
 // entry is one result row.
@@ -84,7 +90,8 @@ func (l *Launcher) Reset() {
 	l.files, l.filesQ, l.compose = nil, "", ""
 	l.wantFocus = true
 	l.launched = false
-	l.height = 0 // report the height again, so the first resize after opening jumps and the next springs
+	l.height, l.natural = 0, 0
+	l.hs.Reset() // the first height after opening is taken at once, the next spring
 }
 
 func (l *Launcher) View(c *ui.Context) {
@@ -94,25 +101,43 @@ func (l *Launcher) View(c *ui.Context) {
 	l.refresh()
 	l.keys(c)
 
-	root := frame(c, LauncherShell, pal, l.Dim, l.Hide).Grow(0).FontSize(13)
-	root.Draw(func(_ *ui.Painter, r ui.Rect) {
-		if h := int(r.H + 0.5); h != l.height && l.Resize != nil {
-			l.height = h
-			l.Resize(h)
-		}
-	})
+	// The window keeps its largest size; the panel's height springs to its
+	// content's inside it, so the window itself never resizes.
+	if l.natural > 0 {
+		l.hs.To(l.natural, false)
+	} else {
+		l.hs.To(64, false) // the search bar, until the content is measured
+	}
+	if l.hs.Step() {
+		c.Invalidate()
+	}
+	if h := int(l.hs.X + 0.5); h != l.height && l.Resize != nil {
+		l.height = h
+		l.Resize(h)
+	}
+	root := frame(c, LauncherShell, pal, l.Dim, l.Hide).Grow(0).Height(float32(l.hs.X)).MinHeight(float32(l.hs.X)).Clip().FontSize(13)
 	root.Children(func() {
-		l.searchBar(c)
-		if len(l.rows) == 0 {
-			return
-		}
-		body := ui.Scroll(c.Key("results")).MaxHeight(468).Scrollbars(false).Padding(4, 10, 0).MarginBottom(10)
-		body.Children(func() {
-			if l.text() == "" {
-				l.recent(c)
-			} else {
-				l.results(c)
+		content := ui.Column(c.Key("lcontent")).Absolute().Top(0).Left(0).Right(0)
+		content.Draw(func(_ *ui.Painter, r ui.Rect) {
+			if n := float64(r.H); math.Abs(n-l.natural) > 0.25 {
+				l.natural = n
+				l.hs.To(n, false)
+				c.Invalidate()
 			}
+		})
+		content.Children(func() {
+			l.searchBar(c)
+			if len(l.rows) == 0 {
+				return
+			}
+			body := ui.Scroll(c.Key("results")).MaxHeight(468).Scrollbars(false).Padding(4, 10, 0).MarginBottom(10)
+			body.Children(func() {
+				if l.text() == "" {
+					l.recent(c)
+				} else {
+					l.results(c)
+				}
+			})
 		})
 	})
 }
@@ -589,8 +614,27 @@ func (l *Launcher) title(c *ui.Context, e entry) {
 	})
 }
 
+// powerIcons are the glyphs of the power commands, by item id.
+var powerIcons = map[string]*ui.SVG{
+	"sys:power:lock":     svgLock,
+	"sys:power:sleep":    svgMoon,
+	"sys:power:shutdown": svgPower,
+	"sys:power:restart":  svgRestart,
+	"sys:power:logoff":   svgLogout,
+}
+
 func (l *Launcher) icon(c *ui.Context, e entry, size float32) {
 	pal := l.pal
+	if svg := powerIcons[e.id]; svg != nil {
+		fg, bg := pal.accent, pal.accentBg
+		if e.danger {
+			fg, bg = pal.danger, pal.dangerBg
+		}
+		ui.Box(c).Size(size, size).Radius(size * 0.3).Background(bg).Center().Children(func() {
+			ui.Icon(c, svg).Size(size*0.52, size*0.52).TextColor(fg)
+		})
+		return
+	}
 	if bmp := l.icons.get(c, e.icon, size); bmp != nil {
 		ui.Image(c, bmp).Size(size, size)
 		return

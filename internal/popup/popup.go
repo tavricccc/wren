@@ -62,7 +62,8 @@ type Popup struct {
 	errMsg                       string
 	errAt                        time.Time
 	filterIn                     ui.Handle
-	portsOthers                  bool // the system's and other users' ports shown
+	portsOthers                  bool     // the system's and other users' ports shown
+	cmdOpen                      proc.Key // the process whose whole command shows
 }
 
 func New() *Popup { return &Popup{icons: map[string]*ui.Bitmap{}, agentIcons: newAgentIconCache()} }
@@ -679,6 +680,20 @@ func openFolder(dir string) {
 func (p *Popup) SetView(view int) {
 	p.view = max(0, min(view, len(views)-1))
 	p.tabPos, p.tabFrom, p.tabTo = float64(p.view), float64(p.view), float64(p.view)
+}
+
+// SelectName selects the first process whose short name is name, for
+// screenshots.
+func (p *Popup) SelectName(name string) {
+	if p.Data == nil {
+		return
+	}
+	for _, pr := range p.Data.Procs.List {
+		if strings.EqualFold(pr.Short(), name) {
+			p.sel, p.hasSel = pr.Key, true
+			return
+		}
+	}
 }
 
 // SetSort picks the process list's order, an index into sorts.

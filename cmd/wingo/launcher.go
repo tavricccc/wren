@@ -13,7 +13,8 @@ import (
 )
 
 // The launcher window: a search box over results, centered in the upper
-// part of the display under the pointer, growing with its content.
+// part of the display under the pointer. The window keeps its largest size
+// and the panel grows and shrinks with its content inside it.
 
 func (a *app) makeLauncher() {
 	a.usage = launcher.LoadUsage()
@@ -29,15 +30,18 @@ func (a *app) makeLauncher() {
 		Transparent:   true,
 		DisableShadow: true,
 		Width:         popup.LauncherWidth + popup.LauncherShell.PadX(),
-		Height:        120 + popup.LauncherShell.PadY(),
+		Height:        popup.LauncherMaxHeight + popup.LauncherShell.PadY(),
 		DisableResize: true,
 		Content:       ui.View(a.lau.View),
 	})
 	a.lau.Hide = func() { a.lmo.hide() }
 	a.lau.HideNow = func() { a.lmo.hideNow() }
 	a.lau.Post = func(fn func()) { mygo.RunOnMain(func() { a.lwin.Update(fn) }) }
+	// The window stays at its largest; only the panel takes the mouse, so
+	// clicks around it reach what is behind.
 	a.lau.Resize = func(h int) {
-		mygo.RunOnMain(func() { a.lmo.resize(h) })
+		sh := popup.LauncherShell
+		a.lwin.SetInputRegion([]mygo.Rectangle{{X: int(sh.Pad[0]), Y: int(sh.Pad[1]), Width: popup.LauncherWidth, Height: max(h, 1)}})
 	}
 	a.lwin.OnClose(func(e *mygo.CloseEvent) {
 		if !a.quitting {

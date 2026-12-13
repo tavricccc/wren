@@ -1,6 +1,9 @@
 package popup
 
-import "math"
+import (
+	"math"
+	"time"
+)
 
 // Pane's curves.
 var (
@@ -30,3 +33,50 @@ func Bezier(x1, y1, x2, y2 float64) func(float64) float64 {
 		return at(y1, y2, t)
 	}
 }
+
+// Spring follows a target value, critically damped: about 99% of the way
+// in its duration, without overshoot, picking up from wherever it is when
+// the target moves.
+type Spring struct {
+	X, v, target float64
+	at           time.Time
+	ready        bool
+}
+
+// SpringDur is how long a Spring takes to settle.
+const SpringDur = 320 * time.Millisecond
+
+// To sets the target; the first target, or one with jump, is taken at once.
+func (s *Spring) To(target float64, jump bool) {
+	if !s.ready || jump {
+		s.X, s.v, s.target, s.ready = target, 0, target, true
+		return
+	}
+	if target != s.target && s.X == s.target {
+		s.at = time.Now()
+	}
+	s.target = target
+}
+
+// Step advances the spring to now; it reports whether it still moves.
+func (s *Spring) Step() bool {
+	if !s.ready || s.X == s.target {
+		return false
+	}
+	now := time.Now()
+	dt := min(0.05, now.Sub(s.at).Seconds())
+	s.at = now
+	omega := 6.6 / SpringDur.Seconds()
+	d := s.X - s.target
+	e := math.Exp(-omega * dt)
+	k := (s.v + omega*d) * dt
+	s.X, s.v = s.target+(d+k)*e, (s.v-omega*k)*e
+	if math.Abs(s.X-s.target) < 0.3 && math.Abs(s.v) < 1 {
+		s.X, s.v = s.target, 0
+		return false
+	}
+	return true
+}
+
+// Reset forgets the value, so that the next target is taken at once.
+func (s *Spring) Reset() { s.ready = false }

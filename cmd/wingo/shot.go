@@ -46,6 +46,10 @@ func (a *app) maybeShot() {
 			}
 		})
 		time.Sleep(time.Duration(envInt("WINGO_SHOT_WAIT", 1800)) * time.Millisecond)
+		if name := os.Getenv("WINGO_SELECT"); name != "" {
+			mygo.RunOnMain(func() { a.panel.Update(func() { a.pop.SelectName(name) }) })
+			time.Sleep(600 * time.Millisecond)
+		}
 		mygo.RunOnMain(func() {
 			png, err := win.CapturePage()
 			if err != nil {
