@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"math"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -179,47 +178,29 @@ func (d *Dashboard) clientPills(c *ui.Context, clients []string) {
 // seg is a segmented control; it reports a change of the choice.
 func (d *Dashboard) seg(c *ui.Context, id string, labels []string, sel *int) bool {
 	pal := d.pal
-	changed := false
-	ui.Row(c.Key("dseg_" + id)).Gap(2).Padding(3).Radius(12).Background(pal.chip).Children(func() {
-		for i, lbl := range labels {
-			pill := ui.Text(c.Key(id+strconv.Itoa(i)), lbl).Padding(5, 13).Radius(9).FontSize(13).FontWeight(500).
-				Cursor(ui.CursorPointer).SingleLine()
-			switch {
-			case *sel == i:
-				pill.Background(pal.segOn).TextColor(pal.text)
-			case pill.Hovered():
-				pill.Background(pal.row).TextColor(pal.text)
-			default:
-				pill.TextColor(pal.muted)
-			}
-			if pill.Clicked() && *sel != i {
-				*sel, changed = i, true
-			}
-		}
-	})
-	return changed
+	i := segControl(c, "dseg_"+id, pal, segStyle{H: 34, Pad: 3, Gap: 2, Radius: 12, PadX: 13}, len(labels), *sel,
+		func(i int, active, hov bool) { segText(c, pal, labels[i], 13, active, hov) })
+	if i < 0 {
+		return false
+	}
+	*sel = i
+	return true
 }
 
 // iconSeg is a segmented control of icons.
 func (d *Dashboard) iconSeg(c *ui.Context, id string, icons []*ui.SVG, tips []string, sel *int) {
 	pal := d.pal
-	ui.Row(c.Key("dseg_" + id)).Gap(2).Padding(3).Radius(12).Background(pal.chip).Children(func() {
-		for i, ic := range icons {
-			b := ui.Box(c.Key(id+strconv.Itoa(i))).Size(34, 28).Radius(9).Center().Cursor(ui.CursorPointer).Tooltip(tips[i])
+	i := segControl(c, "dseg_"+id, pal, segStyle{H: 34, Pad: 3, Gap: 2, Radius: 12, PadX: 10}, len(icons), *sel,
+		func(i int, active, hov bool) {
 			col := pal.muted
-			switch {
-			case *sel == i:
-				b.Background(pal.segOn)
+			if active || hov {
 				col = pal.text
-			case b.Hovered():
-				b.Background(pal.row)
 			}
-			b.Children(func() { ui.Icon(c, ic).Size(15, 15).TextColor(col) })
-			if b.Clicked() {
-				*sel = i
-			}
-		}
-	})
+			ui.Icon(c, icons[i]).Size(15, 15).TextColor(col)
+		})
+	if i >= 0 {
+		*sel = i
+	}
 }
 
 func (d *Dashboard) iconButton(c *ui.Context, id string, ic *ui.SVG, tip string, busy bool) bool {

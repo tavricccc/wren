@@ -47,9 +47,6 @@ type Popup struct {
 	filter  string
 	view    int // index into views
 	sort    int // index into sorts
-	// the tab pill's slide, in tab widths
-	tabPos, tabFrom, tabTo float64
-	tabAt                  time.Time
 	// main <-> settings page slide, 0 = main, 1 = settings
 	inSettings                   bool
 	slidePos, slideFrom, slideTo float64
@@ -522,19 +519,9 @@ func (p *Popup) procCard(c *ui.Context) {
 		Radius(cardRadius).Background(pal.card).Border(1, pal.cardBorder).Children(func() {
 		ui.Row(c).Gap(2).AlignItems(ui.Center).Children(func() {
 			ui.Box(c).Grow(1).PaddingX(2).Children(func() { p.label(c, "程序") })
-			for i, name := range sorts {
-				pill := ui.Text(c.Key("sort"+name), name).FontSize(11).FontWeight(500).Padding(3, 8).Radius(6).Cursor(ui.CursorPointer)
-				switch {
-				case p.sort == i:
-					pill.Background(pal.rowSel)
-				case pill.Hovered():
-					pill.Background(pal.row).TextColor(pal.muted)
-				default:
-					pill.TextColor(pal.muted)
-				}
-				if pill.Clicked() {
-					p.sort = i
-				}
+			if i := segControl(c, "sort", pal, segStyle{H: 28, Pad: 3, Gap: 1, Radius: 9, PadX: 9}, len(sorts), p.sort,
+				func(i int, active, hov bool) { segText(c, pal, sorts[i], 11.5, active, hov) }); i >= 0 {
+				p.sort = i
 			}
 		})
 		rows := p.visible(m.score, m.min)
@@ -629,43 +616,16 @@ func (p *Popup) tabs(c *ui.Context) {
 	if p.Data == nil {
 		counts[2], counts[3] = "", ""
 	}
-	target := float64(p.view)
-	if target != p.tabTo {
-		p.tabFrom, p.tabTo, p.tabAt = p.tabPos, target, time.Now()
-	}
-	k := min(1, float64(time.Since(p.tabAt))/float64(tabSlide))
-	p.tabPos = p.tabFrom + (p.tabTo-p.tabFrom)*EaseSpring(k)
-	if k < 1 {
-		c.Invalidate()
-	}
-	const pad, gap = 4, 2
-	bar := ui.Row(c).Width(420).Height(40).Gap(gap).Padding(pad).Radius(12).Background(pal.chip)
-	pos := float32(p.tabPos)
-	bar.Draw(func(pt *ui.Painter, r ui.Rect) {
-		w := (r.W - 2*pad - gap*float32(len(views)-1)) / float32(len(views))
-		pt.Fill(ui.Rect{X: r.X + pad + pos*(w+gap), Y: r.Y + pad, W: w, H: r.H - 2*pad}, pal.segOn, 9)
-	})
-	bar.Children(func() {
-		for i, name := range views {
-			pill := ui.Row(c.Key("view" + name)).Grow(1).Basis(0).Gap(5).Justify(ui.Center).AlignItems(ui.Center).Radius(9).Cursor(ui.CursorPointer)
-			active := p.view == i
-			if !active && pill.Hovered() {
-				pill.Background(pal.row)
+	i := segControl(c, "tabs", pal, segStyle{W: 420, H: 40, Pad: 4, Gap: 2, Radius: 13, Equal: true}, len(views), p.view,
+		func(i int, active, hov bool) {
+			segText(c, pal, views[i], 13, active, hov)
+			if counts[i] != "" {
+				ui.Text(c, counts[i]).FontFeatures("tnum").FontSize(11.5).TextColor(pal.faint).SingleLine()
 			}
-			pill.Children(func() {
-				t := ui.Text(c, name).FontSize(13).FontWeight(500).SingleLine()
-				if !active {
-					t.TextColor(pal.muted)
-				}
-				if counts[i] != "" {
-					ui.Text(c, counts[i]).FontFeatures("tnum").FontSize(11.5).TextColor(pal.faint).SingleLine()
-				}
-			})
-			if pill.Clicked() && p.view != i {
-				p.view, p.hasSel = i, false
-			}
-		}
-	})
+		})
+	if i >= 0 {
+		p.view, p.hasSel = i, false
+	}
 }
 
 // openFolder shows a path in Explorer.
@@ -679,7 +639,6 @@ func openFolder(dir string) {
 // SetView picks the tab: 0 monitor, 1 usage, 2 agents, 3 ports.
 func (p *Popup) SetView(view int) {
 	p.view = max(0, min(view, len(views)-1))
-	p.tabPos, p.tabFrom, p.tabTo = float64(p.view), float64(p.view), float64(p.view)
 }
 
 // SelectName selects the first process whose short name is name, for

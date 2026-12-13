@@ -440,25 +440,13 @@ func (p *Popup) settingRow(c *ui.Context, label string, control func()) {
 
 func (p *Popup) pillSegment(c *ui.Context, id string, labels []string, selected *int) bool {
 	pal := p.pal
-	changed := false
-	ui.Row(c.Key("seg_" + id)).Gap(2).Padding(2).Radius(99).Background(pal.chip).Children(func() {
-		for i, lbl := range labels {
-			pill := ui.Text(c.Key(id+"_"+strconv.Itoa(i)), lbl).FontSize(11.5).FontWeight(500).
-				Padding(3, 9).Radius(99).Cursor(ui.CursorPointer).SingleLine()
-			if *selected == i {
-				pill.Background(pal.rowSel).TextColor(pal.text)
-			} else if pill.Hovered() {
-				pill.Background(pal.row).TextColor(pal.text)
-			} else {
-				pill.TextColor(pal.muted)
-			}
-			if pill.Clicked() && *selected != i {
-				*selected = i
-				changed = true
-			}
-		}
-	})
-	return changed
+	i := segControl(c, "seg_"+id, pal, segStyle{H: 30, Pad: 3, Gap: 1, Radius: 10, PadX: 10}, len(labels), *selected,
+		func(i int, active, hov bool) { segText(c, pal, labels[i], 12, active, hov) })
+	if i < 0 {
+		return false
+	}
+	*selected = i
+	return true
 }
 
 func (p *Popup) agentDirRow(c *ui.Context, spec usage.AgentDirSpec, cfg usage.DataConfig) {
