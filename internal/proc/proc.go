@@ -4,10 +4,13 @@
 package proc
 
 import (
+	"encoding/base64"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf16"
 )
 
 // Key identifies a process across PID reuse.
@@ -104,18 +107,32 @@ func scriptHint(exe, cmd string) string {
 		return ""
 	}
 	args = args[1:]
+	exe = strings.ToLower(exe)
+	pwsh := exe == "pwsh.exe" || exe == "powershell.exe"
 	// skip interpreter flags; -c / -Command / /c take the rest as a script
 	for len(args) > 0 && (strings.HasPrefix(args[0], "-") || strings.HasPrefix(args[0], "/") && len(args[0]) == 2) {
 		f := strings.ToLower(args[0])
 		args = args[1:]
-		switch f {
-		case "-m":
+		switch {
+		case f == "-m":
 			if len(args) > 0 {
 				return args[0]
 			}
-		case "-c", "-command", "/c", "/k":
-			words := strings.Fields(shellPayload(strings.Join(args, " ")))
-			return strings.Join(words[:min(3, len(words))], " ")
+		case f == "/c" || f == "/k":
+			return commandHint(cmdPayload(cmd))
+		case f == "-c" || f == "-command":
+			return commandHint(strings.Join(args, " "))
+		case pwsh && len(f) >= 2 && strings.HasPrefix("-encodedcommand", f) || pwsh && f == "-ec":
+			if len(args) > 0 {
+				return commandHint(decodeEncoded(args[0]))
+			}
+			return ""
+		case pwsh && pwshValueFlags[f]:
+			if len(args) > 0 {
+				args = args[1:]
+			}
+		case !pwsh && (f == "-e" || f == "--eval" || f == "-p" || f == "--print"):
+			return "" // inline code says nothing at a glance
 		}
 	}
 	if len(args) == 0 {
@@ -172,20 +189,105 @@ func versionLike(s string) bool {
 	return s != "" && strings.Trim(s, "0123456789.-") == "" || strings.Count(s, ".") >= 2 && s[0] >= '0' && s[0] <= '9'
 }
 
+// pwshValueFlags are PowerShell switches whose value is the next argument.
+var pwshValueFlags = map[string]bool{
+	"-executionpolicy": true, "-ep": true, "-ex": true, "-windowstyle": true, "-w": true, "-win": true,
+	"-workingdirectory": true, "-wd": true, "-configurationname": true, "-config": true,
+	"-outputformat": true, "-o": true, "-of": true, "-inputformat": true, "-if": true, "-inp": true,
+	"-version": true, "-v": true, "-psconsolefile": true, "-custompipename": true, "-settingsfile": true,
+}
+
+// decodeEncoded reads a PowerShell -EncodedCommand: base64 of UTF-16LE.
+func decodeEncoded(s string) string {
+	b, err := base64.StdEncoding.DecodeString(s)
+	if err != nil || len(b)%2 != 0 {
+		return ""
+	}
+	u := make([]uint16, len(b)/2)
+	for i := range u {
+		u[i] = uint16(b[2*i]) | uint16(b[2*i+1])<<8
+	}
+	return string(utf16.Decode(u))
+}
+
+var cmdSwitchRe = regexp.MustCompile(`(?i)\s/[ck](\s+|")`)
+
+// cmdPayload is what cmd.exe runs after /c or /k, with the outer quotes
+// cmd strips when the line begins with two ("" "C:\a b\x.exe" arg ").
+func cmdPayload(cmd string) string {
+	m := cmdSwitchRe.FindStringSubmatchIndex(cmd)
+	if m == nil {
+		return ""
+	}
+	rest := strings.TrimSpace(cmd[m[2]:])
+	if strings.HasPrefix(rest, `""`) {
+		if i := strings.LastIndex(rest, `"`); i > 0 {
+			rest = rest[1:i]
+		}
+	}
+	return rest
+}
+
+// commandHint names the command a script runs: the program, by its file
+// name when it is a path, and up to two plain words after it.
+func commandHint(script string) string {
+	w := SplitArgs(shellPayload(script))
+	for len(w) > 0 && (w[0] == "&" || w[0] == ".") { // PowerShell call / dot-source
+		w = w[1:]
+	}
+	if len(w) == 0 {
+		return ""
+	}
+	first := w[0]
+	if strings.ContainsAny(first, `\/`) {
+		first = scriptName(first)
+	}
+	if len(first) > 40 {
+		return ""
+	}
+	words := []string{first}
+	for _, a := range w[1:] {
+		if len(words) >= 3 || a == "" || strings.ContainsAny(a[:1], "-<>|") || strings.Contains(a, "://") ||
+			strings.Contains(a, ">") || len(a) > 32 {
+			break
+		}
+		if strings.Contains(a, `\`) || len(a) > 2 && a[1] == ':' {
+			a = filepath.Base(a)
+		}
+		words = append(words, a)
+	}
+	return strings.Join(words, " ")
+}
+
+var assignRe = regexp.MustCompile(`^\$([\w:.]+)\s*=\s*`)
+
 // shellPayload finds the real command in a shell -c script, past the
-// setup agents prepend (source …, export …, builtin …) and eval quoting.
+// setup agents prepend (source …, export …, PowerShell preferences, trap)
+// and eval quoting.
 func shellPayload(script string) string {
 	if i := strings.LastIndex(script, "eval '"); i >= 0 {
 		script = script[i+len("eval '"):]
 	}
 	for _, seg := range strings.FieldsFunc(script, func(r rune) bool { return r == '&' || r == ';' || r == '|' || r == '\n' }) {
 		seg = strings.TrimSpace(strings.Trim(strings.TrimSpace(seg), "{}()"))
+		if m := assignRe.FindStringSubmatch(seg); m != nil {
+			name := strings.ToLower(m[1])
+			if strings.HasSuffix(name, "preference") || strings.HasPrefix(name, "env:") {
+				continue
+			}
+			seg = seg[len(m[0]):] // $t = Add-Type … → Add-Type …
+		}
 		w := strings.Fields(seg)
 		if len(w) == 0 {
 			continue
 		}
-		switch strings.TrimLeft(w[0], "\\") {
-		case "source", ".", "export", "builtin", "shopt", "unalias", "unset", "true", "set", "cd", "pwd", "2>/dev/null", ">/dev/null":
+		head := strings.ToLower(strings.TrimLeft(w[0], "\\"))
+		switch head {
+		case "source", ".", "export", "builtin", "shopt", "unalias", "unset", "true", "set", "cd", "pwd", "2>/dev/null", ">/dev/null",
+			"exit", "return", "@echo", "echo", "setlocal", "chcp", "set-strictmode", "import-module", "using", "param", "set-location", "push-location":
+			continue
+		}
+		if strings.HasPrefix(head, "trap") || strings.HasPrefix(head, "[console]::") || strings.HasPrefix(head, "[system.console]::") {
 			continue
 		}
 		return seg

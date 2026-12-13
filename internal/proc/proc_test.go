@@ -23,6 +23,15 @@ func TestShort(t *testing.T) {
 		{"chrome.exe", `chrome.exe --type=renderer`, "chrome"},
 		{"node.exe", `node C:/u/.claude/plugins/cache/codex-subagents/codex-subagents/0.3.1/dist/index.js`, "node · codex-subagents"},
 		{"bash.exe", `"C:\Program Files\Git\bin\bash.exe" -c "source /c/x.sh 2>/dev/null || true && export TEMP='C:\T' && { eval 'go test ./... && echo ok' } "`, "bash · go test ./..."},
+		// trap{exit 1}; $ErrorActionPreference='Stop'; npm run build
+		{"pwsh.exe", `pwsh.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand dAByAGEAcAB7AGUAeABpAHQAIAAxAH0AOwAgACQARQByAHIAbwByAEEAYwB0AGkAbwBuAFAAcgBlAGYAZQByAGUAbgBjAGUAPQAnAFMAdABvAHAAJwA7ACAAbgBwAG0AIAByAHUAbgAgAGIAdQBpAGwAZAA=`, "pwsh · npm run build"},
+		{"pwsh.exe", `pwsh -enc !!notbase64`, "pwsh"},
+		{"pwsh.exe", `"C:\Program Files\PowerShell\7\pwsh.exe" -NoProfile -File C:/tmp/cmds.ps1`, "pwsh · cmds"},
+		{"pwsh.exe", `pwsh -ExecutionPolicy Bypass`, "pwsh"},
+		{"powershell.exe", `powershell.exe -NoProfile -Command "$t = Add-Type -Name Power -PassThru; [void]$t::Go()"`, "powershell · Add-Type"},
+		{"cmd.exe", `"C:\WINDOWS\system32\cmd.exe" /C "C:\Program Files\AMD\CNext\CNext\AMDRSServ.exe"`, "cmd · AMDRSServ"},
+		{"cmd.exe", `C:\WINDOWS\system32\cmd.exe /d /s /c ""C:\Users\t\Harbor\harbor-browser-host.exe" chrome-extension://abc/ --parent-window=0" < \\.\pipe\in`, "cmd · harbor-browser-host"},
+		{"node.exe", `node -e "require('x').run()"`, "node"},
 	}
 	for _, c := range cases {
 		p := &Process{Name: c.exe, Cmd: c.cmd}
