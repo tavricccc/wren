@@ -113,16 +113,13 @@ func (p *Popup) usageCard(c *ui.Context) {
 		p.notifyUsageScope()
 	}
 
-	// 1. Live rate header + Year selector + Refresh button
+	// 1. Lens pills, then the live rate, the year, the dashboard and refresh
 	p.usageHeader(c, snap)
 
 	// 2. Client tabs (only when at least one client has data/quota)
 	if len(snap.ClientTabs) > 0 {
 		p.usageClientTabs(c, snap)
 	}
-
-	// 3. Lens pills (sliding glass pill bar)
-	p.usageLensBar(c)
 
 	// 4. Active lens body
 	if snap.Loading && snap.Graph == nil {
@@ -148,7 +145,10 @@ func (p *Popup) usageCard(c *ui.Context) {
 
 func (p *Popup) usageHeader(c *ui.Context, snap *usage.Snapshot) {
 	pal := p.pal
-	ui.Row(c).Gap(6).PaddingX(4).AlignItems(ui.Center).Children(func() {
+	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Box(c).Width(460).Children(func() { p.usageLensBar(c) })
+		ui.Spacer(c)
+
 		// Live rate indicator
 		dotCol := pal.faint
 		if snap.TokensPerMin > 0.5 {
@@ -156,9 +156,7 @@ func (p *Popup) usageHeader(c *ui.Context, snap *usage.Snapshot) {
 		}
 		ui.Box(c).Size(7, 7).Radius(4).Background(dotCol)
 		rateText := usage.FormatRate(snap.TokensPerMin)
-		ui.Text(c, rateText).FontFeatures("tnum").FontSize(11.5).FontWeight(500).TextColor(pal.text).SingleLine()
-
-		ui.Spacer(c)
+		ui.Text(c, rateText).FontFeatures("tnum").FontSize(12.5).FontWeight(500).TextColor(pal.text).SingleLine().MarginRight(4)
 
 		// Year filter pill (cycles "" -> available years)
 		var years []string
@@ -175,12 +173,12 @@ func (p *Popup) usageHeader(c *ui.Context, snap *usage.Snapshot) {
 			if p.uui.year != "" {
 				yrLabel = p.uui.year
 			}
-			yrBtn := ui.Row(c.Key("uyear")).Gap(3).Padding(3, 9).Radius(99).Background(pal.card).Border(1, pal.cardBorder).AlignItems(ui.Center).Cursor(ui.CursorPointer).Tooltip("切換年份篩選")
+			yrBtn := ui.Row(c.Key("uyear")).Height(34).Gap(4).PaddingX(12).Radius(11).Background(pal.card).Border(1, pal.cardBorder).AlignItems(ui.Center).Cursor(ui.CursorPointer).Tooltip("切換年份篩選")
 			if yrBtn.Hovered() {
 				yrBtn.Background(pal.rowSel)
 			}
 			yrBtn.Children(func() {
-				ui.Text(c, yrLabel).FontSize(11).FontWeight(500).TextColor(pal.text).SingleLine()
+				ui.Text(c, yrLabel).FontSize(12.5).FontWeight(500).TextColor(pal.text).SingleLine()
 				ui.Text(c, "▾").FontSize(10).TextColor(pal.muted)
 			})
 			if yrBtn.Clicked() {
@@ -192,14 +190,14 @@ func (p *Popup) usageHeader(c *ui.Context, snap *usage.Snapshot) {
 		}
 
 		if p.OnDashboard != nil {
-			dash := ui.Row(c.Key("udash")).Height(24).Gap(5).PaddingX(9).Radius(12).Background(pal.card).Border(1, pal.cardBorder).
+			dash := ui.Row(c.Key("udash")).Height(34).Gap(6).PaddingX(12).Radius(11).Background(pal.card).Border(1, pal.cardBorder).
 				AlignItems(ui.Center).Cursor(ui.CursorPointer)
 			if dash.Hovered() {
 				dash.Background(pal.rowSel)
 			}
 			dash.Children(func() {
-				ui.Icon(c, svgChart).Size(12.5, 12.5).TextColor(pal.muted)
-				ui.Text(c, "儀表板").FontSize(11).FontWeight(500).SingleLine()
+				ui.Icon(c, svgChart).Size(14, 14).TextColor(pal.muted)
+				ui.Text(c, "儀表板").FontSize(12.5).FontWeight(500).SingleLine()
 			})
 			if dash.Clicked() {
 				p.OnDashboard()
@@ -211,7 +209,7 @@ func (p *Popup) usageHeader(c *ui.Context, snap *usage.Snapshot) {
 		if !snap.ReportsAt.IsZero() {
 			tip = fmt.Sprintf("重新整理 · 更新於 %s", snap.ReportsAt.Format("15:04:05"))
 		}
-		ref := ui.Box(c.Key("uref")).Size(24, 24).Radius(12).Background(pal.card).Border(1, pal.cardBorder).Center().Cursor(ui.CursorPointer).Tooltip(tip)
+		ref := ui.Box(c.Key("uref")).Size(34, 34).Radius(11).Background(pal.card).Border(1, pal.cardBorder).Center().Cursor(ui.CursorPointer).Tooltip(tip)
 		if ref.Hovered() {
 			ref.Background(pal.rowSel)
 		}
@@ -219,7 +217,7 @@ func (p *Popup) usageHeader(c *ui.Context, snap *usage.Snapshot) {
 			ref.Opacity(0.55)
 		}
 		ref.Children(func() {
-			ic := ui.Icon(c, svgRefresh).Size(12.5, 12.5).TextColor(pal.muted)
+			ic := ui.Icon(c, svgRefresh).Size(14, 14).TextColor(pal.muted)
 			if snap.Refreshing {
 				ic.TextColor(pal.accent)
 			}
@@ -290,21 +288,21 @@ func (p *Popup) usageLensBar(c *ui.Context) {
 		c.Invalidate()
 	}
 	const pad, gap = 3, 2
-	bar := ui.Row(c.Key("ulensbar")).Gap(gap).Padding(pad).Radius(cardRadius).Background(pal.card).Border(1, pal.cardBorder)
+	bar := ui.Row(c.Key("ulensbar")).Height(34).Gap(gap).Padding(pad).Radius(11).Background(pal.chip)
 	pos := float32(p.uui.lensPos)
 	bar.Draw(func(pt *ui.Painter, r ui.Rect) {
 		w := (r.W - 2*pad - gap*float32(len(usageLenses)-1)) / float32(len(usageLenses))
-		pt.Fill(ui.Rect{X: r.X + pad + pos*(w+gap), Y: r.Y + pad, W: w, H: r.H - 2*pad}, pal.rowSel, 6)
+		pt.Fill(ui.Rect{X: r.X + pad + pos*(w+gap), Y: r.Y + pad, W: w, H: r.H - 2*pad}, pal.segOn, 8)
 	})
 	bar.Children(func() {
 		for i, name := range usageLenses {
-			pill := ui.Row(c.Key("ulens_"+name)).Grow(1).Basis(0).Justify(ui.Center).AlignItems(ui.Center).Padding(4.5, 4).Radius(6).Cursor(ui.CursorPointer)
+			pill := ui.Row(c.Key("ulens_"+name)).Grow(1).Basis(0).Justify(ui.Center).AlignItems(ui.Center).Radius(8).Cursor(ui.CursorPointer)
 			active := p.uui.lens == i
 			if !active && pill.Hovered() {
 				pill.Background(pal.row)
 			}
 			pill.Children(func() {
-				t := ui.Text(c, name).FontSize(11.5).FontWeight(500).SingleLine()
+				t := ui.Text(c, name).FontSize(12.5).FontWeight(500).SingleLine()
 				if !active {
 					t.TextColor(pal.muted)
 				}
@@ -325,15 +323,18 @@ func (p *Popup) usageOverviewLens(c *ui.Context, snap *usage.Snapshot) {
 	stats := usage.ComputeStats(snap.Graph, sel, snap.Colors, now)
 	qsum := usage.BuildQuotaSummary(snap.Quota, sel, p.paceMode(), now)
 
-	ui.Scroll(c.Key("u_overview")).Grow(1).Basis(0).MinHeight(0).MarginX(-8).PaddingX(8).ScrollbarInsets(0, 2).Gap(8).Children(func() {
-		// 1. Summary card: tightest window, pace, today's tokens & cost
-		p.overviewSummaryCard(c, stats, qsum)
+	ui.Row(c).Grow(1).Basis(0).MinHeight(0).Gap(10).AlignItems(ui.Stretch).Children(func() {
+		ui.Scroll(c.Key("u_overview")).Grow(1).Basis(0).MinWidth(0).Scrollbars(false).Gap(10).Children(func() {
+			// 1. Summary card: tightest window, pace, today's tokens & cost
+			p.overviewSummaryCard(c, stats, qsum)
 
-		// 2. Token Usage chart card (Bars / Heatmap + Model/Agent + Tokens/Price)
-		p.overviewChartCard(c, snap, stats, sel, now)
-
-		// 3. Agent limits (OAuth quota cards)
-		p.overviewLimitsCard(c, snap, sel, now)
+			// 2. Token Usage chart card (Bars / Heatmap + Model/Agent + Tokens/Price)
+			p.overviewChartCard(c, snap, stats, sel, now)
+		})
+		// 3. Agent limits (OAuth quota cards), beside them
+		ui.Scroll(c.Key("u_limits")).Width(sideW).Scrollbars(false).Children(func() {
+			p.overviewLimitsCard(c, snap, sel, now)
+		})
 	})
 	_ = pal
 }

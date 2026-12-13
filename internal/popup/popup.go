@@ -23,7 +23,8 @@ import (
 )
 
 const (
-	Width, Height = 400, 660
+	Width, Height = 900, 560
+	sideW         = 320 // the side column: a process's details, or the drives
 	armFor        = 2500 * time.Millisecond
 	maxRows       = 60
 	tabSlide      = 300 * time.Millisecond
@@ -168,20 +169,26 @@ func (p *Popup) View(c *ui.Context) {
 	root.Children(func() {
 		if sk >= 1 {
 			if p.inSettings {
-				ui.Column(c).Fill().Padding(8).Gap(8).Children(func() { p.settingsPage(c) })
+				p.settingsColumn(c, ui.Row(c).Fill())
 			} else {
-				ui.Column(c).Fill().Padding(8).Gap(8).Children(func() { p.mainPage(c) })
+				ui.Column(c).Fill().Padding(10).Gap(10).Children(func() { p.mainPage(c) })
 			}
 			return
 		}
 		dxMain := -float32(p.slidePos) * Width
 		dxSet := float32(1-p.slidePos) * Width
-		ui.Column(c.Key("slideMain")).Absolute().Top(0).Left(0).Right(0).Bottom(0).Padding(8).Gap(8).Translate(dxMain, 0).Children(func() {
+		ui.Column(c.Key("slideMain")).Absolute().Top(0).Left(0).Right(0).Bottom(0).Padding(10).Gap(10).Translate(dxMain, 0).Children(func() {
 			p.mainPage(c)
 		})
-		ui.Column(c.Key("slideSet")).Absolute().Top(0).Left(0).Right(0).Bottom(0).Padding(8).Gap(8).Translate(dxSet, 0).Children(func() {
-			p.settingsPage(c)
-		})
+		p.settingsColumn(c, ui.Row(c.Key("slideSet")).Absolute().Top(0).Left(0).Right(0).Bottom(0).Translate(dxSet, 0))
+	})
+}
+
+// settingsColumn puts the settings page in a column of reading width,
+// centered in row.
+func (p *Popup) settingsColumn(c *ui.Context, row ui.Element) {
+	row.Justify(ui.Center).AlignItems(ui.Stretch).Children(func() {
+		ui.Column(c).Width(560).Padding(10).Gap(8).Children(func() { p.settingsPage(c) })
 	})
 }
 
@@ -191,26 +198,58 @@ func (p *Popup) mainPage(c *ui.Context) {
 		ui.Text(c, "…").TextColor(pal.muted).Padding(16)
 		return
 	}
-	p.tabs(c)
-	if p.hasSel && p.Data != nil {
-		if pr := p.selected(); pr != nil {
-			p.card(c, 1).Children(func() { p.details(c, pr) })
-			p.filterBar(c)
-			return
-		}
+	p.header(c)
+	if p.hasSel && (p.Data == nil || p.selected() == nil) {
 		p.hasSel = false
 	}
-	switch p.view {
-	case 0:
-		p.monitorCard(c)
-	case 1:
+	if p.view == 1 {
 		p.usageCard(c)
-	case 2:
-		p.agentsCard(c)
-	case 3:
-		p.card(c, 1).Children(func() { p.ports(c) })
+		return
 	}
-	p.filterBar(c)
+	if p.view == 0 {
+		p.monitorTiles(c)
+	}
+	ui.Row(c).Grow(1).Basis(0).MinHeight(0).Gap(10).AlignItems(ui.Stretch).Children(func() {
+		ui.Column(c).Grow(1).Basis(0).MinWidth(0).Gap(10).Children(func() {
+			switch p.view {
+			case 0:
+				p.procCard(c)
+			case 2:
+				p.agentsCard(c)
+			case 3:
+				p.card(c, 1).Children(func() { p.ports(c) })
+			}
+		})
+		ui.Column(c).Width(sideW).Gap(10).Children(func() { p.side(c) })
+	})
+}
+
+// side is the right column: the selected process, or what the tab keeps
+// there when none is.
+func (p *Popup) side(c *ui.Context) {
+	pal := p.pal
+	if p.hasSel {
+		if pr := p.selected(); pr != nil {
+			p.card(c, 1).Children(func() { p.details(c, pr) })
+			return
+		}
+	}
+	if p.view == 0 {
+		ui.Column(c.Key("drives")).Grow(1).Basis(0).MinHeight(0).Gap(12).Padding(14, 16).Radius(cardRadius).
+			Background(pal.card).Border(1, pal.cardBorder).Children(func() {
+			p.label(c, "磁碟機")
+			ui.Scroll(c.Key("drivelist")).Grow(1).Basis(0).MinHeight(0).Scrollbars(false).Gap(14).Children(func() {
+				for _, d := range p.Data.Sys.Drives {
+					p.drive(c, d)
+				}
+			})
+		})
+		return
+	}
+	p.card(c, 1).Center().Gap(8).Children(func() {
+		ui.Icon(c, svgMonitor).Size(22, 22).TextColor(pal.faint)
+		ui.Text(c, "點選程序查看細節").FontSize(12.5).TextColor(pal.muted)
+	})
 }
 
 // card is the common box of every card.
@@ -367,66 +406,92 @@ func (p *Popup) list(c *ui.Context, key string, rows []*proc.Process, value func
 	})
 }
 
-// stat is a compact metric card for one resource (Option A): label + optional
-// temperature badge on top, large percentage, sleek 4px progress bar, and a
-// subtle sub-detail line below.
-func (p *Popup) stat(c *ui.Context, key, name string, v float64, tempVal float64, tempCol ui.Color, sub string) {
+// monitorTiles are the machine's readings in one card: CPU, RAM and GPU
+// with their load, then the network's and the disks' rates.
+func (p *Popup) monitorTiles(c *ui.Context) {
+	pal, st := p.pal, p.Data.Sys
+	ui.Row(c.Key("mtiles")).AlignItems(ui.Stretch).Radius(cardRadius).Background(pal.card).Border(1, pal.cardBorder).Children(func() {
+		divider := func() { ui.Box(c).Width(1).MarginY(14).Background(pal.cardBorder) }
+
+		cpuSub := ""
+		if st.CPUMHz > 0 {
+			cpuSub = fmt.Sprintf("%.1f GHz", st.CPUMHz/1000)
+		}
+		p.loadTile(c, "cpu", "CPU", st.CPU, st.CPUTemp, pal.cpuTemp(st.CPUTemp), cpuSub)
+		divider()
+		used := 0.0
+		if st.MemTotal > 0 {
+			used = 100 * float64(st.MemUsed) / float64(st.MemTotal)
+		}
+		p.loadTile(c, "ram", "RAM", used, 0, ui.Color{}, fmt.Sprintf("%s / %s", trim(float64(st.MemUsed)/(1<<30)), bytesShort(float64(st.MemTotal))))
+		divider()
+		gpuSub := ""
+		if st.VRAMTotal > 0 {
+			gpuSub = fmt.Sprintf("%s / %s", trim(float64(st.VRAMUsed)/(1<<30)), bytesShort(float64(st.VRAMTotal)))
+		}
+		p.loadTile(c, "gpu", "GPU", st.GPU, st.GPUTemp, pal.gpuTemp(st.GPUTemp), gpuSub)
+		divider()
+		p.rateTile(c, "net", "網路", "↓", "↑", st.NetDown, st.NetUp, true)
+		divider()
+		p.rateTile(c, "disk", "磁碟", "讀", "寫", st.DiskRead, st.DiskWrite, false)
+	})
+}
+
+// loadTile is one load: its name and temperature, the figure, a bar, a note.
+func (p *Popup) loadTile(c *ui.Context, key, name string, v, temp float64, tempCol ui.Color, sub string) {
 	pal := p.pal
 	barCol := pal.load(v)
 	valCol := pal.text
 	if v >= 60 {
 		valCol = barCol
 	}
-	ui.Column(c.Key(key)).Grow(1).Basis(0).MinWidth(0).Gap(6).Padding(10, 11).
-		Radius(cardRadius).Background(pal.card).Border(1, pal.cardBorder).Children(func() {
+	ui.Column(c.Key(key)).Grow(1).Basis(0).MinWidth(0).Gap(6).Padding(14, 18, 16).Children(func() {
 		ui.Row(c).Height(18).AlignItems(ui.Center).Children(func() {
 			p.label(c, name)
 			ui.Spacer(c)
-			if tempVal > 0 {
-				ui.Text(c, fmt.Sprintf("%.0f°C", tempVal)).FontFeatures("tnum").FontSize(10.5).FontWeight(500).
-					TextColor(tempCol).Background(tempCol.Alpha(0.14)).Radius(5).Padding(1, 5).SingleLine()
+			if temp > 0 {
+				ui.Text(c, fmt.Sprintf("%.0f°C", temp)).FontFeatures("tnum").FontSize(11).FontWeight(500).
+					TextColor(tempCol).Background(tempCol.Alpha(0.14)).Radius(6).Padding(1, 6).SingleLine()
 			}
 		})
-		ui.Row(c).Gap(1).AlignItems(ui.Baseline).Children(func() {
-			ui.Text(c, fmt.Sprintf("%.0f", v)).FontSize(22).FontWeight(700).TextColor(valCol).SingleLine()
-			ui.Text(c, "%").FontSize(12).FontWeight(500).TextColor(valCol.Alpha(0.65)).SingleLine()
+		ui.Row(c).Gap(2).AlignItems(ui.Baseline).Children(func() {
+			ui.Text(c, fmt.Sprintf("%.0f", v)).FontSize(26).FontWeight(600).TextColor(valCol).FontFeatures("tnum").SingleLine()
+			ui.Text(c, "%").FontSize(13).FontWeight(500).TextColor(pal.muted).SingleLine()
 		})
 		frac := float32(max(0, min(v, 100)))
 		if frac > 0 && frac < 2 {
 			frac = 2
 		}
-		ui.Box(c).Height(4).Radius(2).Background(pal.track).Children(func() {
+		ui.Box(c).Height(5).Radius(2.5).Background(pal.track).Children(func() {
 			if frac > 0 {
-				ui.Box(c).Height(4).WidthPercent(frac).Radius(2).Background(barCol)
+				ui.Box(c).Height(5).WidthPercent(frac).Radius(2.5).Background(barCol)
 			}
 		})
 		if sub != "" {
-			ui.Text(c, sub).FontFeatures("tnum").FontSize(10.5).TextColor(pal.muted).SingleLine()
+			ui.Text(c, sub).FontFeatures("tnum").FontSize(11.5).TextColor(pal.muted).SingleLine()
 		}
 	})
 }
 
-func (p *Popup) stats(c *ui.Context) {
-	pal, st := p.pal, p.Data.Sys
-	ui.Row(c).Gap(8).AlignItems(ui.Stretch).Children(func() {
-		cpuSub := ""
-		if st.CPUMHz > 0 {
-			cpuSub = fmt.Sprintf("%.1f GHz", st.CPUMHz/1000)
+// rateTile is a pair of rates, in and out.
+func (p *Popup) rateTile(c *ui.Context, key, name, a, b string, av, bv float64, net bool) {
+	pal := p.pal
+	ui.Column(c.Key(key)).Grow(1).Basis(0).MinWidth(0).Gap(8).Padding(14, 18, 16).Children(func() {
+		ui.Row(c).Height(18).AlignItems(ui.Center).Children(func() { p.label(c, name) })
+		for _, x := range []struct {
+			l string
+			v float64
+		}{{a, av}, {b, bv}} {
+			n, u := rate(x.v)
+			if net {
+				n, u = netRate(x.v)
+			}
+			ui.Row(c).Gap(4).AlignItems(ui.Baseline).Children(func() {
+				ui.Text(c, x.l).Width(16).FontSize(12).TextColor(pal.faint).SingleLine()
+				ui.Text(c, n).FontFeatures("tnum").FontSize(18).FontWeight(600).SingleLine()
+				ui.Text(c, u).FontFeatures("tnum").FontSize(11.5).TextColor(pal.muted).SingleLine()
+			})
 		}
-		p.stat(c, "cpu", "CPU", st.CPU, st.CPUTemp, pal.cpuTemp(st.CPUTemp), cpuSub)
-
-		used := 0.0
-		if st.MemTotal > 0 {
-			used = 100 * float64(st.MemUsed) / float64(st.MemTotal)
-		}
-		ramSub := fmt.Sprintf("%s / %s", trim(float64(st.MemUsed)/(1<<30)), bytesShort(float64(st.MemTotal)))
-		p.stat(c, "ram", "RAM", used, 0, ui.Color{}, ramSub)
-
-		gpuSub := ""
-		if st.VRAMTotal > 0 {
-			gpuSub = fmt.Sprintf("%s / %s", trim(float64(st.VRAMUsed)/(1<<30)), bytesShort(float64(st.VRAMTotal)))
-		}
-		p.stat(c, "gpu", "GPU", st.GPU, st.GPUTemp, pal.gpuTemp(st.GPUTemp), gpuSub)
 	})
 }
 
@@ -453,10 +518,10 @@ func (p *Popup) procCard(c *ui.Context) {
 		{func(x *proc.Process) float64 { return x.NetRate }, 0, netShort, nil},
 	}
 	m := ms[p.sort]
-	ui.Column(c.Key("procs")).Height(procH).Gap(8).Padding(10, 12, 8, 12).
+	ui.Column(c.Key("procs")).Grow(1).Basis(0).MinHeight(0).Gap(8).Padding(12, 14, 8, 14).
 		Radius(cardRadius).Background(pal.card).Border(1, pal.cardBorder).Children(func() {
 		ui.Row(c).Gap(2).AlignItems(ui.Center).Children(func() {
-			ui.Box(c).Grow(1).PaddingX(2).Children(func() { p.label(c, "Processes") })
+			ui.Box(c).Grow(1).PaddingX(2).Children(func() { p.label(c, "程序") })
 			for i, name := range sorts {
 				pill := ui.Text(c.Key("sort"+name), name).FontSize(11).FontWeight(500).Padding(3, 8).Radius(6).Cursor(ui.CursorPointer)
 				switch {
@@ -486,37 +551,6 @@ func (p *Popup) procCard(c *ui.Context) {
 	})
 }
 
-// rates are the network and disk cards: two compact rate rows each.
-func (p *Popup) rates(c *ui.Context) {
-	pal, st := p.pal, p.Data.Sys
-	ui.Row(c).Gap(8).AlignItems(ui.Stretch).Children(func() {
-		for _, r := range []struct {
-			name, a, b string
-			av, bv     float64
-		}{{"Network", "↓ 下載", "↑ 上傳", st.NetDown, st.NetUp}, {"Disk", "讀取", "寫入", st.DiskRead, st.DiskWrite}} {
-			ui.Column(c.Key(r.name)).Grow(1).Basis(0).MinWidth(0).Gap(5).Padding(9, 12).
-				Radius(cardRadius).Background(pal.card).Border(1, pal.cardBorder).Children(func() {
-				p.label(c, r.name)
-				for _, x := range []struct {
-					l string
-					v float64
-				}{{r.a, r.av}, {r.b, r.bv}} {
-					n, u := rate(x.v)
-					if r.name == "Network" {
-						n, u = netRate(x.v)
-					}
-					ui.Row(c).Gap(3).AlignItems(ui.Baseline).Children(func() {
-						ui.Text(c, x.l).FontSize(11).TextColor(pal.muted).SingleLine()
-						ui.Spacer(c)
-						ui.Text(c, n).FontFeatures("tnum").FontSize(13).FontWeight(600).SingleLine()
-						ui.Text(c, u).FontFeatures("tnum").FontSize(10.5).TextColor(pal.muted).SingleLine()
-					})
-				}
-			})
-		}
-	})
-}
-
 func (p *Popup) drive(c *ui.Context, d sys.Drive) {
 	pal := p.pal
 	ui.Column(c).Gap(5).Children(func() {
@@ -536,9 +570,44 @@ func (p *Popup) drive(c *ui.Context, d sys.Drive) {
 	})
 }
 
-var views = []string{"Monitor", "Usage", "Agents", "Ports"}
+var views = []string{"監控", "用量", "Agents", "Ports"}
 
-// tabs are the four pills at the top.
+// header is the tabs, the filter and the settings button.
+func (p *Popup) header(c *ui.Context) {
+	pal := p.pal
+	ui.Row(c).Height(40).Gap(10).AlignItems(ui.Center).Children(func() {
+		p.tabs(c)
+		ui.Spacer(c)
+		placeholder := "過濾 process、指令、port…"
+		if p.view == 1 {
+			placeholder = "過濾模型、子 Agent、日期…"
+		}
+		ui.Row(c).Width(300).Height(40).Gap(8).PaddingX(12).Radius(12).Background(pal.card).Border(1, pal.cardBorder).AlignItems(ui.Center).Children(func() {
+			ui.Icon(c, svgSearch).Size(14, 14).TextColor(pal.muted)
+			ui.TextInputBase(c.Key("filter"), &p.filter).Bind(&p.filterIn).Grow(1).FontSize(12.5).
+				Placeholder(placeholder).PlaceholderColor(pal.faint).Label("過濾")
+			if p.errMsg != "" && time.Since(p.errAt) < 5*time.Second {
+				ui.Text(c, p.errMsg).FontSize(11).TextColor(pal.danger).SingleLine().MaxWidth(160)
+				c.After(5 * time.Second)
+			} else if p.filter != "" {
+				clr := ui.Text(c.Key("clrFilter"), "Esc").FontSize(10.5).TextColor(pal.muted).Background(pal.chip).Radius(6).Padding(1, 6).Cursor(ui.CursorPointer)
+				if clr.Clicked() {
+					p.filter = ""
+				}
+			}
+		})
+		gear := ui.Box(c.Key("openSettings")).Size(40, 40).Radius(12).Background(pal.card).Border(1, pal.cardBorder).Center().Cursor(ui.CursorPointer).Tooltip("設定 (Ctrl+,)")
+		if gear.Hovered() {
+			gear.Background(pal.rowSel)
+		}
+		gear.Children(func() { ui.Icon(c, svgGear).Size(16, 16).TextColor(pal.muted) })
+		if gear.Clicked() {
+			p.OpenSettings()
+		}
+	})
+}
+
+// tabs are the four pills, the active one a shape sliding under them.
 func (p *Popup) tabs(c *ui.Context) {
 	pal := p.pal
 	n, ports := 0, 0
@@ -554,7 +623,6 @@ func (p *Popup) tabs(c *ui.Context) {
 	if p.Data == nil {
 		counts[2], counts[3] = "", ""
 	}
-	// the active pill is one shape sliding under the labels
 	target := float64(p.view)
 	if target != p.tabTo {
 		p.tabFrom, p.tabTo, p.tabAt = p.tabPos, target, time.Now()
@@ -564,88 +632,32 @@ func (p *Popup) tabs(c *ui.Context) {
 	if k < 1 {
 		c.Invalidate()
 	}
-	const pad, gap = 4, 3
-	bar := ui.Row(c).Gap(gap).Padding(pad).Radius(cardRadius).Background(pal.card).Border(1, pal.cardBorder)
-	if !p.hasSel {
-		pos := float32(p.tabPos)
-		bar.Draw(func(pt *ui.Painter, r ui.Rect) {
-			w := (r.W - 2*pad - gap*float32(len(views)-1)) / float32(len(views))
-			pt.Fill(ui.Rect{X: r.X + pad + pos*(w+gap), Y: r.Y + pad, W: w, H: r.H - 2*pad}, pal.rowSel, 6)
-		})
-	}
+	const pad, gap = 4, 2
+	bar := ui.Row(c).Width(420).Height(40).Gap(gap).Padding(pad).Radius(12).Background(pal.chip)
+	pos := float32(p.tabPos)
+	bar.Draw(func(pt *ui.Painter, r ui.Rect) {
+		w := (r.W - 2*pad - gap*float32(len(views)-1)) / float32(len(views))
+		pt.Fill(ui.Rect{X: r.X + pad + pos*(w+gap), Y: r.Y + pad, W: w, H: r.H - 2*pad}, pal.segOn, 9)
+	})
 	bar.Children(func() {
 		for i, name := range views {
-			pill := ui.Row(c.Key("view"+name)).Grow(1).Basis(0).Gap(4).Justify(ui.Center).AlignItems(ui.Center).Padding(6, 4).Radius(6).Cursor(ui.CursorPointer)
-			active := p.view == i && !p.hasSel
+			pill := ui.Row(c.Key("view"+name)).Grow(1).Basis(0).Gap(5).Justify(ui.Center).AlignItems(ui.Center).Radius(9).Cursor(ui.CursorPointer)
+			active := p.view == i
 			if !active && pill.Hovered() {
 				pill.Background(pal.row)
 			}
 			pill.Children(func() {
-				t := ui.Text(c, name).FontSize(12.5).FontWeight(500).SingleLine()
+				t := ui.Text(c, name).FontSize(13).FontWeight(500).SingleLine()
 				if !active {
 					t.TextColor(pal.muted)
 				}
 				if counts[i] != "" {
-					ui.Text(c, counts[i]).FontFeatures("tnum").FontSize(10.5).TextColor(pal.muted).SingleLine()
+					ui.Text(c, counts[i]).FontFeatures("tnum").FontSize(11.5).TextColor(pal.faint).SingleLine()
 				}
 			})
-			if pill.Clicked() {
+			if pill.Clicked() && p.view != i {
 				p.view, p.hasSel = i, false
 			}
-		}
-	})
-}
-
-// monitorCard: resource cards, the process list, rates and drives.
-func (p *Popup) monitorCard(c *ui.Context) {
-	pal := p.pal
-	ui.Scroll(c.Key("monitor")).Grow(1).Basis(0).MinHeight(0).MarginX(-8).PaddingX(8).ScrollbarInsets(0, 2).Gap(8).Children(func() {
-		p.stats(c)
-		p.rates(c)
-		p.procCard(c)
-		ui.Column(c.Key("drives")).Gap(10).Padding(12, 14).Radius(cardRadius).Background(pal.card).Border(1, pal.cardBorder).Children(func() {
-			p.label(c, "Drives")
-			for _, d := range p.Data.Sys.Drives {
-				p.drive(c, d)
-			}
-		})
-	})
-}
-
-const procH = 356
-
-func (p *Popup) filterBar(c *ui.Context) {
-	pal := p.pal
-	placeholder := "過濾 process、指令、port…"
-	if p.view == 1 {
-		placeholder = "過濾模型、子 Agent、日期…"
-	}
-	ui.Row(c).Gap(6).AlignItems(ui.Stretch).Children(func() {
-		ui.Row(c).Grow(1).Basis(0).MinWidth(0).Gap(8).Padding(7, 12).Radius(cardRadius).Background(pal.card).Border(1, pal.cardBorder).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "⌕").TextColor(pal.muted).FontSize(14)
-			in := ui.TextInputBase(c.Key("filter"), &p.filter).Bind(&p.filterIn).Grow(1).FontSize(12.5).
-				Placeholder(placeholder).Label("過濾")
-			_ = in
-			if p.errMsg != "" && time.Since(p.errAt) < 5*time.Second {
-				ui.Text(c, p.errMsg).FontSize(11).TextColor(pal.danger).SingleLine().MaxWidth(220)
-				c.After(5 * time.Second)
-			} else if p.filter != "" {
-				clr := ui.Text(c.Key("clrFilter"), "Esc").FontFeatures("tnum").FontSize(10.5).TextColor(pal.muted).Background(pal.chip).Radius(5).Padding(1, 6).Cursor(ui.CursorPointer)
-				if clr.Clicked() {
-					p.filter = ""
-				}
-			}
-		})
-
-		gear := ui.Box(c.Key("openSettings")).Size(36, 36).Radius(cardRadius).Background(pal.card).Border(1, pal.cardBorder).Center().Cursor(ui.CursorPointer).Tooltip("設定 (Ctrl+,)")
-		if gear.Hovered() {
-			gear.Background(pal.rowSel)
-		}
-		gear.Children(func() {
-			ui.Icon(c, svgGear).Size(16, 16).TextColor(pal.muted)
-		})
-		if gear.Clicked() {
-			p.OpenSettings()
 		}
 	})
 }
