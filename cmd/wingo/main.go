@@ -123,7 +123,7 @@ func (a *app) placeTrayMenu() {
 	pt := mygo.Screen.CursorScreenPoint()
 	anchor := a.tray.Bounds()
 	area := mygo.Screen.DisplayNearestPoint(pt).WorkArea
-	w, h := popup.TrayMenuWidth, popup.TrayMenuHeight
+	w, h := popup.TrayMenuWidth, a.trayMenu.Height()
 	x := pt.X - w/2
 	y := pt.Y - h - gap
 	slideDY := 12.0
@@ -152,6 +152,7 @@ func (a *app) showTrayMenu() {
 		a.trayMenu.Reset()
 		a.trayMenu.Accent = a.pop.Accent
 	})
+	a.tmo.resize(a.trayMenu.Height()) // hidden, so at once
 	a.placeTrayMenu()
 	a.tmo.show()
 }
@@ -217,6 +218,7 @@ func (a *app) makeTrayMenu() {
 	a.trayMenu.OnLauncher = func() { a.showLauncher("") }
 	a.trayMenu.OnSettings = func() { a.showSettings() }
 	a.trayMenu.OnQuit = func() { mygo.App.Quit() }
+	a.trayMenu.NoLauncher = func() bool { return a.prefs.NoLauncher }
 	a.trayMenu.HotkeyHint = func() string {
 		if !a.prefs.NoHotkey && a.prefs.Hotkey != "" {
 			return strings.ReplaceAll(a.prefs.Hotkey, "+", " + ")
@@ -234,7 +236,7 @@ func (a *app) makeTrayMenu() {
 		Transparent:   true,
 		DisableShadow: true,
 		Width:         popup.TrayMenuWidth + popup.TrayMenuShell.PadX(),
-		Height:        popup.TrayMenuHeight + popup.TrayMenuShell.PadY(),
+		Height:        popup.TrayMenuMaxHeight + popup.TrayMenuShell.PadY(),
 		DisableResize: true,
 		Content:       ui.View(a.trayMenu.View),
 	})
@@ -255,10 +257,8 @@ func (a *app) ready() {
 		log.Fatal("tray: ", err)
 	}
 	a.makePanel()
-	a.makeLauncher()
 	a.makeTrayMenu()
 	a.pmo = newMotion(a.panel, &a.pop.Look, popup.PopupShell, popup.FullWidth)
-	a.lmo = newMotion(a.lwin, &a.lau.Look, popup.LauncherShell, popup.LauncherWidth)
 	a.tmo = newMotion(a.trayWin, &a.trayMenu.Look, popup.TrayMenuShell, popup.TrayMenuWidth)
 
 	// Start Syrtis usage engine background service (env vars applied before first FFI call).
@@ -278,10 +278,7 @@ func (a *app) ready() {
 	a.usageSvc.Start()
 	mygo.App.OnWillQuit(func(*mygo.QuitEvent) { a.usageSvc.Stop() })
 
-	if os.Getenv("WINGO_SHOT") == "" {
-		a.registerHotkey()
-		a.setWinKey()
-	}
+	a.setLauncher()
 	mygo.App.OnWillQuit(func(*mygo.QuitEvent) { winkey.Stop() })
 	a.tray.OnClick(a.togglePopup)
 	a.tray.OnRightClick(func() {
@@ -310,7 +307,7 @@ func (a *app) ready() {
 // setWinKey hooks or unhooks the Win key as the settings say.
 func (a *app) setWinKey() {
 	winkey.Stop()
-	if a.prefs.NoWinKey {
+	if a.prefs.NoLauncher || a.prefs.NoWinKey {
 		return
 	}
 	// the hook thread must not wait on the main thread

@@ -79,6 +79,9 @@ func (a *app) makeSettingsHost() *popup.SettingsHost {
 		SetNoWinKey: func(bool) {
 			a.setWinKey()
 		},
+		SetLauncher: func(bool) {
+			a.setLauncher()
+		},
 		PickFolder: func(title, initial string, done func(path string)) {
 			// Pause blur-hide while the native folder dialog owns focus.
 			a.dialogOpen = true
@@ -164,7 +167,7 @@ func (a *app) restyle() {
 // registerHotkey binds the launcher to the chosen combo.
 func (a *app) registerHotkey() {
 	mygo.GlobalShortcut.UnregisterAll()
-	if a.prefs.NoHotkey {
+	if a.prefs.NoLauncher || a.prefs.NoHotkey {
 		return
 	}
 	if err := mygo.GlobalShortcut.Register(a.prefs.Hotkey, a.toggleLauncher); err != nil {

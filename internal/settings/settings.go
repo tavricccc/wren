@@ -15,6 +15,9 @@ type ExtraDir struct {
 
 type Settings struct {
 	Accent string `json:"accent"`
+	// NoLauncher turns the launcher off: no window, index, hotkey or Win
+	// key hook. The tray and the monitor are always on.
+	NoLauncher bool `json:"noLauncher,omitempty"`
 	// NoWinKey keeps the Start menu on a lone Win press.
 	NoWinKey bool `json:"noWinKey,omitempty"`
 	// LoginSeen: the first run of the installed app has turned on opening

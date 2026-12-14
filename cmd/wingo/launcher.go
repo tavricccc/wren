@@ -2,6 +2,7 @@ package main
 
 import (
 	"log"
+	"os"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -15,6 +16,23 @@ import (
 // The launcher window: a search box over results, centered in the upper
 // part of the display under the pointer. The window keeps its largest size
 // and the panel grows and shrinks with its content inside it.
+
+// setLauncher turns the launcher on or off as the settings say: on, it is
+// made the first time and gets its hotkey and Win key; off, it hides and
+// lets go of both.
+func (a *app) setLauncher() {
+	if !a.prefs.NoLauncher && a.lau == nil {
+		a.makeLauncher()
+		a.lmo = newMotion(a.lwin, &a.lau.Look, popup.LauncherShell, popup.LauncherWidth)
+	}
+	if a.prefs.NoLauncher {
+		a.lmo.hideNow()
+	}
+	if os.Getenv("WINGO_SHOT") == "" {
+		a.registerHotkey()
+		a.setWinKey()
+	}
+}
 
 func (a *app) makeLauncher() {
 	a.usage = launcher.LoadUsage()
@@ -65,9 +83,16 @@ func (a *app) reindex() {
 	a.warmLauncher()
 }
 
-func (a *app) toggleLauncher() { a.lmo.toggle(func() { a.showLauncher("") }) }
+func (a *app) toggleLauncher() {
+	if a.lau != nil && !a.prefs.NoLauncher {
+		a.lmo.toggle(func() { a.showLauncher("") })
+	}
+}
 
 func (a *app) showLauncher(q string) {
+	if a.lau == nil || a.prefs.NoLauncher {
+		return
+	}
 	a.pmo.hide()
 	a.tmo.hide()
 	a.lwin.Update(func() {

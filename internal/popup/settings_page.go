@@ -28,6 +28,7 @@ type SettingsHost struct {
 	UnregisterHotkey  func()
 	RegisterHotkey    func()
 	SetNoWinKey       func(off bool)
+	SetLauncher       func(on bool)
 	PickFolder        func(title, initial string, done func(path string))
 	ApplyAgentData    func()
 	ValidateClaudeDir func(candidate string, existing []string, done func(reason string))
@@ -263,6 +264,20 @@ func (p *Popup) settingsPage(c *ui.Context) {
 					_ = p.Host.SetOpenAtLogin(on)
 				}
 			})
+
+			p.settingRow(c, "啟動器", func() {
+				on := !prefs.NoLauncher
+				if ui.Switch(c.Key("launchSw"), &on).Changed() {
+					prefs.NoLauncher = !on
+					if p.Host.SetLauncher != nil {
+						p.Host.SetLauncher(on)
+					}
+					p.Host.Save()
+				}
+			})
+			if prefs.NoLauncher {
+				return
+			}
 
 			p.settingRow(c, "啟動器快捷鍵", func() {
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {

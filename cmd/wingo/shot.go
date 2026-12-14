@@ -25,7 +25,7 @@ func (a *app) maybeShot() {
 		dashboard := os.Getenv("WINGO_DASH") != ""
 		mygo.RunOnMain(func() {
 			switch {
-			case launch:
+			case launch && a.lwin != nil:
 				win = a.lwin
 				a.showLauncher(q)
 			case trayMenu:

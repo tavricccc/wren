@@ -53,7 +53,9 @@ func newMotion(win *mygo.Window, look *popup.Look, shell popup.Shell, width int)
 	return m
 }
 
-func (m *motion) visible() bool { return m.shown }
+// visible reports whether the panel is shown; a nil motion (a feature
+// turned off) never is.
+func (m *motion) visible() bool { return m != nil && m.shown }
 
 // setAnchor records the panel's resting screen coordinates and slide direction.
 func (m *motion) setAnchor(x, y int, slideDY float64) {
@@ -77,7 +79,7 @@ func (m *motion) show() {
 }
 
 func (m *motion) hide() {
-	if !m.shown {
+	if !m.visible() {
 		return
 	}
 	m.shown = false
@@ -90,6 +92,9 @@ func (m *motion) hide() {
 // hideNow dismisses the window immediately without waiting for the fade-out,
 // used when launching an item so the window vanishes before the target starts.
 func (m *motion) hideNow() {
+	if m == nil {
+		return
+	}
 	wasShown := m.shown
 	m.shown = false
 	m.resizing = false
