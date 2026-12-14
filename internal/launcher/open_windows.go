@@ -32,15 +32,32 @@ func Open(it *Item) error {
 	return errors.New("cannot open")
 }
 
-// Reveal shows a file in Explorer.
-func Reveal(it *Item) {
+// Path returns the filesystem path of it, or "" if it does not have one.
+func Path(it *Item) string {
 	switch {
 	case it.Kind == KindFile || it.Kind == KindFolder:
-		mygo.Shell.ShowItemInFolder(it.Run)
-	case it.Kind == KindApp && strings.Contains(it.App.ID, `\`):
+		return it.Run
+	case it.Kind == KindApp && it.App != nil && strings.Contains(it.App.ID, `\`):
 		if p, err := resolveKnownFolderPath(it.App.ID); err == nil {
-			mygo.Shell.ShowItemInFolder(p)
+			return p
 		}
+	}
+	return ""
+}
+
+// OpenAsAdmin starts it elevated via the Windows "runas" verb.
+func OpenAsAdmin(it *Item) error {
+	p := Path(it)
+	if p == "" {
+		return errors.New("cannot run as administrator")
+	}
+	return shellExecuteVerb("runas", p, "")
+}
+
+// Reveal shows a file in Explorer.
+func Reveal(it *Item) {
+	if p := Path(it); p != "" {
+		mygo.Shell.ShowItemInFolder(p)
 	}
 }
 
@@ -74,7 +91,11 @@ func hidden(name string, args ...string) error {
 }
 
 func shellExecute(file, args string) error {
-	verb, _ := windows.UTF16PtrFromString("open")
+	return shellExecuteVerb("open", file, args)
+}
+
+func shellExecuteVerb(verbName, file, args string) error {
+	verb, _ := windows.UTF16PtrFromString(verbName)
 	f, _ := windows.UTF16PtrFromString(file)
 	var a *uint16
 	if args != "" {

@@ -155,3 +155,48 @@ func TestGridMove(t *testing.T) {
 		}
 	}
 }
+
+func TestLauncherContextMenuItemsAndClamp(t *testing.T) {
+	l := NewLauncher()
+	e := entry{
+		id:        "app:test",
+		verb:      "開啟",
+		open:      func() error { return nil },
+		openAdmin: func() error { return nil },
+		reveal:    func() {},
+		copyPath:  `C:\Program Files\Test\test.exe`,
+	}
+	items := l.contextItems(e)
+	if len(items) != 4 {
+		t.Fatalf("expected 4 context items, got %d", len(items))
+	}
+	wantIDs := []string{"open", "admin", "reveal", "copy_path"}
+	for i, want := range wantIDs {
+		if items[i].id != want {
+			t.Errorf("item[%d].id = %q, want %q", i, items[i].id, want)
+		}
+	}
+	if !items[2].divider {
+		t.Error("expected divider before reveal")
+	}
+
+	// Open near bottom-right corner; menu position must be clamped inside panel bounds.
+	l.ptrX = LauncherWidth - 10
+	l.ptrY = LauncherMaxHeight - 10
+	l.openMenu(e)
+	if !l.menu.open {
+		t.Fatal("expected menu to be open")
+	}
+	if l.menu.x+ctxMenuWidth > LauncherWidth-8 {
+		t.Errorf("menu x=%v overflows panel width %d", l.menu.x, LauncherWidth)
+	}
+	if l.menu.y+l.menu.height() > LauncherMaxHeight-8 {
+		t.Errorf("menu y=%v h=%v overflows panel max height %d", l.menu.y, l.menu.height(), LauncherMaxHeight)
+	}
+
+	// Reset must close the menu.
+	l.Reset()
+	if l.menu.open {
+		t.Fatal("expected Reset to close menu")
+	}
+}

@@ -69,21 +69,66 @@ type Launcher struct {
 	natural   float64         // the content's own height
 	hs        Spring          // the panel's height, following natural
 	stat      map[string]bool // remembered files found, this opening
+	ptrX      float32         // last pointer X relative to panel
+	ptrY      float32         // last pointer Y relative to panel
+	menu      ctxMenu         // right-click context menu state
 }
 
 // entry is one result row.
 type entry struct {
-	id      string // usage key; also the danger arming key
-	section string
-	title   string
-	spans   []launcher.Span
-	sub     string
-	icon    string // path for Shell.FileIcon
-	glyph   string // shown when there is no icon
-	danger  bool   // a second Enter confirms
-	verb    string // what Enter does, for the footer
-	open    func() error
-	reveal  func()
+	id        string // usage key; also the danger arming key
+	section   string
+	title     string
+	spans     []launcher.Span
+	sub       string
+	icon      string // path for Shell.FileIcon
+	glyph     string // shown when there is no icon
+	danger    bool   // a second Enter confirms
+	verb      string // what Enter does, for the footer
+	open      func() error
+	openAdmin func() error
+	reveal    func()
+	copyPath  string
+	copyLabel string
+	copyText  string
+}
+
+type ctxItem struct {
+	id      string
+	label   string
+	hint    string
+	icon    *ui.SVG
+	danger  bool
+	divider bool
+	action  func()
+}
+
+type ctxMenu struct {
+	open  bool
+	x, y  float32
+	sel   int
+	items []ctxItem
+}
+
+const (
+	ctxMenuWidth = 216
+	ctxMenuRowH  = 34
+	ctxMenuPad   = 6
+	ctxMenuGap   = 2
+	ctxMenuDivH  = 7
+)
+
+func (m *ctxMenu) height() float32 {
+	if len(m.items) == 0 {
+		return 0
+	}
+	h := float32(ctxMenuPad*2) + float32(len(m.items))*ctxMenuRowH + float32(len(m.items)-1)*ctxMenuGap
+	for _, it := range m.items {
+		if it.divider {
+			h += ctxMenuDivH
+		}
+	}
+	return h
 }
 
 func NewLauncher() *Launcher { return &Launcher{icons: newIconCache()} }
@@ -95,6 +140,7 @@ func (l *Launcher) Reset() {
 	l.wantFocus = true
 	l.launched = false
 	l.height, l.natural = 0, 0
+	l.menu = ctxMenu{}
 	l.hs.Reset() // the first height after opening is taken at once, the next spring
 }
 
@@ -115,11 +161,20 @@ func (l *Launcher) View(c *ui.Context) {
 	if l.hs.Step() {
 		c.Invalidate()
 	}
-	if h := int(l.hs.X + 0.5); h != l.height && l.Resize != nil {
+	h := int(l.hs.X + 0.5)
+	if l.menu.open {
+		if bottom := int(l.menu.y + l.menu.height() + 8); bottom > h {
+			h = bottom
+		}
+	}
+	if h != l.height && l.Resize != nil {
 		l.height = h
 		l.Resize(h)
 	}
 	root := frame(c, LauncherShell, pal, l.Dim, l.Hide).Grow(0).Height(float32(l.hs.X)).MinHeight(float32(l.hs.X)).Clip().FontSize(13)
+	if px, py, ok := root.PointerPosition(); ok {
+		l.ptrX, l.ptrY = px, py
+	}
 	root.Children(func() {
 		content := ui.Column(c.Key("lcontent")).Absolute().Top(0).Left(0).Right(0)
 		content.Draw(func(_ *ui.Painter, r ui.Rect) {
@@ -144,6 +199,9 @@ func (l *Launcher) View(c *ui.Context) {
 			})
 		})
 	})
+	if l.menu.open {
+		l.contextMenuView(c)
+	}
 }
 
 func (l *Launcher) searchBar(c *ui.Context) {
@@ -180,6 +238,10 @@ func (l *Launcher) searchBar(c *ui.Context) {
 
 // keys handles arrows, Enter and Escape before the input sees them.
 func (l *Launcher) keys(c *ui.Context) {
+	if l.menu.open {
+		l.menuKeys(c)
+		return
+	}
 	n := len(l.rows)
 	step := func(d int) {
 		if n == 0 {
@@ -288,6 +350,7 @@ func (l *Launcher) refresh() {
 	procMode := strings.HasPrefix(q, ":") || strings.HasPrefix(strings.ToLower(q), "kill ")
 	if q != l.built {
 		l.sel, l.armed, l.errMsg = 0, "", ""
+		l.menu = ctxMenu{}
 		l.searchFiles(q)
 		l.dirty = true
 	}
@@ -324,8 +387,12 @@ func (l *Launcher) itemEntry(r launcher.Result) entry {
 		}
 	}
 	e.open = func() error { return launcher.Open(it) }
-	if it.Kind == launcher.KindApp && strings.Contains(it.App.ID, `\`) {
+	if p := launcher.Path(it); p != "" {
+		e.copyPath = p
 		e.reveal = func() { launcher.Reveal(it) }
+		if it.Kind == launcher.KindApp {
+			e.openAdmin = func() error { return launcher.OpenAsAdmin(it) }
+		}
 	}
 	return e
 }
@@ -422,6 +489,7 @@ func (l *Launcher) searchRows(q string) []entry {
 			spans: substring(name, q)}
 		e.open = func() error { return mygo.Shell.OpenPath(h.Path) }
 		e.reveal = func() { mygo.Shell.ShowItemInFolder(h.Path) }
+		e.copyPath = h.Path
 		out = append(out, e)
 	}
 	if len(ranked) > 0 {
@@ -431,8 +499,10 @@ func (l *Launcher) searchRows(q string) []entry {
 			out = append([]entry{best}, slices.Delete(out, i, i+1)...)
 		}
 	}
+	webURL := "https://www.google.com/search?q=" + url.QueryEscape(q)
 	out = append(out, entry{id: "web", section: "網路", title: "搜尋「" + q + "」", sub: "Google", glyph: "↗", verb: "搜尋",
-		open: func() error { return mygo.Shell.OpenExternal("https://www.google.com/search?q=" + url.QueryEscape(q)) }})
+		copyLabel: "複製連結", copyText: webURL,
+		open: func() error { return mygo.Shell.OpenExternal(webURL) }})
 	return out
 }
 
@@ -480,6 +550,7 @@ func (l *Launcher) procRows(q string, d *monitor.Data) []entry {
 		if n, err := strconv.Atoi(port); err == nil && listening(hits, n) {
 			u := "http://localhost:" + strconv.Itoa(n)
 			out = append(out, entry{id: "url:" + u, section: "Port", title: u, sub: "在瀏覽器開啟", glyph: "↗", verb: "開啟",
+				copyLabel: "複製連結", copyText: u,
 				open: func() error { return mygo.Shell.OpenExternal(u) }})
 		}
 	} else {
@@ -527,10 +598,12 @@ func (l *Launcher) procRows(q string, d *monitor.Data) []entry {
 		if p.Cwd != "" {
 			sub += " · " + p.Cwd
 		}
-		e := entry{id: "kill:" + strconv.Itoa(int(p.PID)), section: "結束", title: p.Short(), sub: sub, icon: p.Path, danger: true, verb: "結束"}
+		e := entry{id: "kill:" + strconv.Itoa(int(p.PID)), section: "結束", title: p.Short(), sub: sub, icon: p.Path, danger: true, verb: "結束",
+			copyLabel: "複製 PID", copyText: strconv.Itoa(int(p.PID))}
 		e.open = func() error { return proc.Kill(p.Key) }
 		if p.Path != "" {
 			e.reveal = func() { mygo.Shell.ShowItemInFolder(p.Path) }
+			e.copyPath = p.Path
 		}
 		out = append(out, e)
 	}
@@ -649,6 +722,10 @@ func (l *Launcher) grid(c *ui.Context, key string, from, to int) {
 					l.sel = i
 					l.activate(e)
 				}
+				if tile.RightClicked() {
+					l.sel = i
+					l.openMenu(e)
+				}
 			}
 		})
 	}
@@ -694,6 +771,10 @@ func (l *Launcher) results(c *ui.Context) {
 		if row.Clicked() {
 			l.sel = i
 			l.activate(e)
+		}
+		if row.RightClicked() {
+			l.sel = i
+			l.openMenu(e)
 		}
 	}
 	if l.fileErr != nil && l.filesQ == l.built {
@@ -871,4 +952,262 @@ func (l *Launcher) InstallIcons(size float32, bmps map[string]*ui.Bitmap) {
 			l.icons.bmps[key] = bmp
 		}
 	}
+}
+
+func (l *Launcher) openMenu(e entry) {
+	items := l.contextItems(e)
+	if len(items) == 0 {
+		return
+	}
+	m := ctxMenu{
+		open:  true,
+		x:     l.ptrX,
+		y:     l.ptrY,
+		sel:   -1,
+		items: items,
+	}
+	if maxX := float32(LauncherWidth - ctxMenuWidth - 8); m.x > maxX {
+		m.x = maxX
+	}
+	if m.x < 8 {
+		m.x = 8
+	}
+	if maxY := float32(LauncherMaxHeight) - m.height() - 8; m.y > maxY {
+		m.y = maxY
+	}
+	if m.y < 8 {
+		m.y = 8
+	}
+	l.menu = m
+}
+
+func (l *Launcher) closeMenu() {
+	l.menu = ctxMenu{}
+}
+
+func (l *Launcher) contextItems(e entry) []ctxItem {
+	var items []ctxItem
+	if e.open != nil {
+		label := e.verb
+		if label == "" {
+			label = "開啟"
+		}
+		icon := svgExpand
+		switch {
+		case e.id == "calc":
+			icon = svgCopy
+		case e.id == "web":
+			icon = svgSearch
+		case e.danger && strings.HasPrefix(e.id, "kill:"):
+			icon = svgClose
+		case e.danger:
+			icon = svgPower
+		}
+		items = append(items, ctxItem{
+			id:     "open",
+			label:  label,
+			hint:   "↵",
+			icon:   icon,
+			danger: e.danger,
+			action: func() { l.runEntry(e) },
+		})
+	}
+	if e.openAdmin != nil {
+		openAdmin := e.openAdmin
+		items = append(items, ctxItem{
+			id:    "admin",
+			label: "以系統管理員身分執行",
+			icon:  svgLock,
+			action: func() {
+				if l.launched {
+					return
+				}
+				l.launched = true
+				l.dismissNow()
+				go func() {
+					if err := openAdmin(); err != nil {
+						log.Print("launcher open admin: ", err)
+					}
+				}()
+			},
+		})
+	}
+	needDiv := len(items) > 0
+	if e.reveal != nil {
+		reveal := e.reveal
+		items = append(items, ctxItem{
+			id:      "reveal",
+			label:   "開啟檔案位置",
+			hint:    "Ctrl ↵",
+			icon:    svgFolder,
+			divider: needDiv,
+			action: func() {
+				if l.launched {
+					return
+				}
+				l.launched = true
+				l.dismissNow()
+				go reveal()
+			},
+		})
+		needDiv = false
+	}
+	if e.copyPath != "" {
+		p := e.copyPath
+		items = append(items, ctxItem{
+			id:      "copy_path",
+			label:   "複製路徑",
+			icon:    svgCopy,
+			divider: needDiv,
+			action: func() {
+				mygo.Clipboard.WriteText(p)
+				l.dismissNow()
+			},
+		})
+		needDiv = false
+	}
+	if e.copyText != "" {
+		label := e.copyLabel
+		if label == "" {
+			label = "複製"
+		}
+		txt := e.copyText
+		items = append(items, ctxItem{
+			id:      "copy_text",
+			label:   label,
+			icon:    svgCopy,
+			divider: needDiv,
+			action: func() {
+				mygo.Clipboard.WriteText(txt)
+				l.dismissNow()
+			},
+		})
+	}
+	return items
+}
+
+// runEntry launches e immediately (bypassing danger arming, used when the user
+// explicitly confirms via the context menu).
+func (l *Launcher) runEntry(e entry) {
+	if l.launched || e.open == nil {
+		return
+	}
+	l.armed = ""
+	l.launched = true
+	l.dismissNow()
+	open := e.open
+	usage, memory := l.Usage, l.Memory
+	id := e.id
+	q := l.text()
+	if q == "" || !remembered(id) {
+		memory = nil
+	}
+	go func() {
+		if err := open(); err != nil {
+			log.Print("launcher open: ", err)
+			return
+		}
+		if usage != nil && id != "" && !strings.HasPrefix(id, "kill:") {
+			usage.Add(id)
+		}
+		memory.Record(q, id)
+	}()
+}
+
+func (l *Launcher) menuKeys(c *ui.Context) {
+	n := len(l.menu.items)
+	if c.Shortcut(0, ui.KeyEscape) {
+		l.closeMenu()
+		return
+	}
+	if c.Shortcut(0, ui.KeyDown) && n > 0 {
+		if l.menu.sel < 0 {
+			l.menu.sel = 0
+		} else {
+			l.menu.sel = (l.menu.sel + 1) % n
+		}
+	}
+	if c.Shortcut(0, ui.KeyUp) && n > 0 {
+		if l.menu.sel < 0 {
+			l.menu.sel = n - 1
+		} else {
+			l.menu.sel = (l.menu.sel - 1 + n) % n
+		}
+	}
+	if c.Shortcut(0, ui.KeyHome) && n > 0 {
+		l.menu.sel = 0
+	}
+	if c.Shortcut(0, ui.KeyEnd) && n > 0 {
+		l.menu.sel = n - 1
+	}
+	if (c.Shortcut(0, ui.KeyEnter) || c.Shortcut(0, ui.KeySpace)) && l.menu.sel >= 0 && l.menu.sel < n {
+		act := l.menu.items[l.menu.sel].action
+		l.closeMenu()
+		if act != nil {
+			act()
+		}
+	}
+}
+
+func (l *Launcher) contextMenuView(c *ui.Context) {
+	pal := l.pal
+	bg := ui.Box(c.Key("lctx_bg")).Absolute().Top(0).Left(0).Right(0).Bottom(0)
+	if bg.Clicked() || bg.RightClicked() {
+		l.closeMenu()
+		return
+	}
+	menu := ui.Column(c.Key("lctx_menu")).Absolute().
+		Left(LauncherShell.Pad[0]+l.menu.x).
+		Top(LauncherShell.Pad[1]+l.menu.y).
+		Width(ctxMenuWidth).
+		Background(pal.panel).Radius(12).Border(1, pal.edge).
+		Shadow(0, 10, 28, 0, pal.shadow).Shadow(0, 1, 3, 0, pal.shadow.Alpha(0.25)).
+		Padding(ctxMenuPad).Gap(ctxMenuGap).Font(sans).FontSize(13).TextColor(pal.text)
+	menu.Children(func() {
+		for i, it := range l.menu.items {
+			if it.divider {
+				ui.Box(c).Height(1).Margin(3, 8).Background(pal.cardBorder)
+			}
+			row := ui.Row(c.Key("lctx_" + strconv.Itoa(i) + "_" + it.id)).Height(ctxMenuRowH).PaddingX(10).Gap(9).Radius(8).
+				AlignItems(ui.Center).Cursor(ui.CursorPointer)
+			if row.Hovered() {
+				l.menu.sel = i
+			}
+			active := l.menu.sel == i
+			if active {
+				if it.danger {
+					row.Background(pal.dangerBg)
+				} else {
+					row.Background(pal.rowSel)
+				}
+			}
+			row.Children(func() {
+				icCol := pal.muted
+				txtCol := pal.text
+				if it.danger {
+					if active {
+						icCol, txtCol = pal.danger, pal.danger
+					} else {
+						icCol = pal.danger.Alpha(0.8)
+					}
+				} else if active {
+					icCol = pal.accent
+				}
+				if it.icon != nil {
+					ui.Icon(c, it.icon).Size(15, 15).TextColor(icCol)
+				}
+				ui.Text(c, it.label).FontSize(13).FontWeight(500).TextColor(txtCol).Grow(1).SingleLine()
+				if it.hint != "" {
+					ui.Text(c, it.hint).FontFeatures("tnum").FontSize(10.5).TextColor(pal.muted).SingleLine()
+				}
+			})
+			if row.Clicked() {
+				act := it.action
+				l.closeMenu()
+				if act != nil {
+					act()
+				}
+			}
+		}
+	})
 }
