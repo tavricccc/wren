@@ -141,6 +141,22 @@ func (x *Index) Len() int {
 	return len(x.items)
 }
 
+// Apps lists every app by title, case ignored.
+func (x *Index) Apps() []*Item {
+	x.mu.RLock()
+	defer x.mu.RUnlock()
+	var out []*Item
+	for _, it := range x.items {
+		if it.Kind == KindApp {
+			out = append(out, it)
+		}
+	}
+	slices.SortStableFunc(out, func(a, b *Item) int {
+		return cmp.Compare(strings.ToLower(a.Title), strings.ToLower(b.Title))
+	})
+	return out
+}
+
 // Search ranks items for q; with an empty q, the most used ones.
 func (x *Index) Search(q string, limit int) []Result {
 	x.mu.RLock()

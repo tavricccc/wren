@@ -93,14 +93,14 @@ func (a *app) warmLauncher() {
 		})
 		paths := <-pathsCh
 
-		// Preload both recent-grid (36 DIP) and search-row (28 DIP) icon sizes.
-		gridBmps := preloadFileIcons(paths, 36)
-		rowBmps := preloadFileIcons(paths, 28)
+		// Preload both grid (40 DIP) and search-row (30 DIP) icon sizes.
+		gridBmps := preloadFileIcons(paths, 40)
+		rowBmps := preloadFileIcons(paths, 30)
 
 		ack := make(chan struct{}, 1)
 		mygo.RunOnMain(func() {
-			a.lau.InstallIcons(36, gridBmps)
-			a.lau.InstallIcons(28, rowBmps)
+			a.lau.InstallIcons(40, gridBmps)
+			a.lau.InstallIcons(30, rowBmps)
 			ack <- struct{}{}
 		})
 		<-ack

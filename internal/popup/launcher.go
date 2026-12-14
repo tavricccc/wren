@@ -49,6 +49,7 @@ type Launcher struct {
 	dirty     bool   // rows need building
 	data      *monitor.Data
 	rows      []entry
+	recentN   int // with no query, rows[:recentN] are recent, the rest all apps
 	sel       int
 	moved     bool // the selection changed: scroll it into view
 	armed     string
@@ -185,11 +186,21 @@ func (l *Launcher) keys(c *ui.Context) {
 		l.moved, l.armed = true, ""
 	}
 	empty := l.text() == ""
+	vert := func(d int) {
+		if empty {
+			if n > 0 {
+				l.sel = gridMove(l.sel, d, l.recentN, n)
+				l.moved, l.armed = true, ""
+			}
+		} else {
+			step(d)
+		}
+	}
 	if c.Shortcut(0, ui.KeyDown) {
-		step(map[bool]int{true: gridCols, false: 1}[empty])
+		vert(1)
 	}
 	if c.Shortcut(0, ui.KeyUp) {
-		step(-map[bool]int{true: gridCols, false: 1}[empty])
+		vert(-1)
 	}
 	if empty && c.Shortcut(0, ui.KeyRight) {
 		step(1)
@@ -281,9 +292,12 @@ func (l *Launcher) refresh() {
 	l.dirty = false
 	l.built, l.data = q, d
 	l.rows = l.rows[:0]
+	l.recentN = 0
 	switch {
 	case q == "":
 		l.rows = l.recentRows()
+		l.recentN = len(l.rows)
+		l.rows = append(l.rows, l.appRows()...)
 	case procMode:
 		l.rows = l.procRows(q, d)
 	default:
@@ -317,6 +331,41 @@ func (l *Launcher) recentRows() []entry {
 		out = append(out, l.itemEntry(r))
 	}
 	return out
+}
+
+// appRows are all apps, by name.
+func (l *Launcher) appRows() []entry {
+	if l.Index == nil {
+		return nil
+	}
+	var out []entry
+	for _, it := range l.Index.Apps() {
+		out = append(out, l.itemEntry(launcher.Result{Item: it}))
+	}
+	return out
+}
+
+// gridLines is how many grid lines n tiles take.
+func gridLines(n int) int { return (n + gridCols - 1) / gridCols }
+
+// gridMove moves sel d lines up or down across two stacked grids, the first
+// holding rows[:split] and the second the rest of n, keeping the column
+// where the target line is long enough. It wraps at the ends.
+func gridMove(sel, d, split, n int) int {
+	top := gridLines(split)
+	total := top + gridLines(n-split)
+	line, col := 0, 0
+	if sel < split {
+		line, col = sel/gridCols, sel%gridCols
+	} else {
+		line, col = top+(sel-split)/gridCols, (sel-split)%gridCols
+	}
+	line = (line + d%total + total) % total
+	start, end := line*gridCols, split
+	if line >= top {
+		start, end = split+(line-top)*gridCols, n
+	}
+	return start + min(col, min(gridCols, end-start)-1)
 }
 
 func (l *Launcher) searchRows(q string) []entry {
@@ -495,22 +544,32 @@ func (l *Launcher) sectionLabel(c *ui.Context, s string) {
 	ui.Text(c, s).FontSize(11.5).FontWeight(500).TextColor(l.pal.faint).Padding(12, 14, 6)
 }
 
-// recent is a grid of the most opened items.
+// recent is a grid of the most opened items over a grid of all apps.
 func (l *Launcher) recent(c *ui.Context) {
-	pal := l.pal
-	if len(l.rows) == 0 {
-		return
+	if l.recentN > 0 {
+		l.sectionLabel(c, "最近使用")
+		l.grid(c, "t", 0, l.recentN)
 	}
-	l.sectionLabel(c, "最近使用")
-	for start := 0; start < len(l.rows); start += gridCols {
+	if l.recentN < len(l.rows) {
+		l.sectionLabel(c, "所有應用程式")
+		l.grid(c, "a", l.recentN, len(l.rows))
+	}
+	l.moved = false
+}
+
+// grid lays rows[from:to] out as tiles; key keeps the two grids' tiles of
+// one app apart.
+func (l *Launcher) grid(c *ui.Context, key string, from, to int) {
+	pal := l.pal
+	for start := from; start < to; start += gridCols {
 		ui.Row(c).Children(func() {
 			for i := start; i < start+gridCols; i++ {
-				if i >= len(l.rows) {
+				if i >= to {
 					ui.Box(c).Grow(1).Basis(0)
 					continue
 				}
 				e := l.rows[i]
-				tile := ui.Column(c.Key("t"+e.id)).Grow(1).Basis(0).MinWidth(0).Gap(8).Padding(14, 4, 12).AlignItems(ui.Center).Radius(16).Cursor(ui.CursorPointer)
+				tile := ui.Column(c.Key(key+e.id)).Grow(1).Basis(0).MinWidth(0).Gap(8).Padding(14, 4, 12).AlignItems(ui.Center).Radius(16).Cursor(ui.CursorPointer)
 				if i == l.sel {
 					tile.Background(pal.rowSel)
 					if l.moved {
@@ -533,7 +592,6 @@ func (l *Launcher) recent(c *ui.Context) {
 			}
 		})
 	}
-	l.moved = false
 }
 
 func (l *Launcher) results(c *ui.Context) {
@@ -708,18 +766,26 @@ func (l *Launcher) text() string { return strings.TrimSpace(l.query + l.compose)
 // SetQuery types q, as if the user had.
 func (l *Launcher) SetQuery(q string) { l.query = q }
 
-// RecentIconPaths returns unique icon paths for the launcher's initial recent grid.
+// RecentIconPaths returns unique icon paths for the launcher's opening
+// view: the recent grid and the first lines of all apps.
 func (l *Launcher) RecentIconPaths() []string {
 	if l.Index == nil {
 		return nil
 	}
 	seen := map[string]bool{}
 	var paths []string
-	for _, r := range l.Index.Search("", gridCols*2) {
-		if p := r.Item.Icon; p != "" && !seen[p] {
+	add := func(p string) {
+		if p != "" && !seen[p] {
 			seen[p] = true
 			paths = append(paths, p)
 		}
+	}
+	for _, r := range l.Index.Search("", gridCols*2) {
+		add(r.Item.Icon)
+	}
+	apps := l.Index.Apps()
+	for _, it := range apps[:min(len(apps), gridCols*3)] {
+		add(it.Icon)
 	}
 	return paths
 }

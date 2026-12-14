@@ -95,3 +95,22 @@ func TestLauncherActivateDangerRequiresConfirm(t *testing.T) {
 		t.Fatal("timed out waiting for danger entry open")
 	}
 }
+
+func TestGridMove(t *testing.T) {
+	// 10 recent (lines 0-1) over 16 apps (lines 2-4), 7 per line.
+	cases := []struct{ sel, d, split, n, want int }{
+		{8, 1, 10, 26, 11},  // recent's short line into apps, same column
+		{2, 1, 10, 26, 9},   // onto a short line: its last tile
+		{9, -1, 10, 26, 2},  // back up
+		{10, -1, 10, 26, 7}, // apps' first line up into recent
+		{20, 1, 10, 26, 25}, // onto apps' short last line
+		{25, 1, 10, 26, 1},  // wraps to the top
+		{0, -1, 10, 26, 24}, // wraps to the bottom
+		{3, 1, 0, 10, 9},    // no recent
+	}
+	for _, c := range cases {
+		if got := gridMove(c.sel, c.d, c.split, c.n); got != c.want {
+			t.Errorf("gridMove(%d, %d, %d, %d) = %d, want %d", c.sel, c.d, c.split, c.n, got, c.want)
+		}
+	}
+}
