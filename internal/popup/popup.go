@@ -54,6 +54,7 @@ type Popup struct {
 
 	sel     proc.Key
 	hasSel  bool
+	appSel  string // the program whose processes the side card lists; a process selected shows over it
 	armed   string
 	armedAt time.Time
 	filter  string
@@ -104,7 +105,7 @@ func (p *Popup) PreloadFonts(fonts, monoFonts []string) {
 
 // Reset clears transient state as the popup opens.
 func (p *Popup) Reset() {
-	p.hasSel, p.armed, p.filter, p.errMsg = false, "", "", ""
+	p.hasSel, p.appSel, p.armed, p.filter, p.errMsg = false, "", "", "", ""
 	if p.set.recording {
 		p.stopRecordingHotkey()
 	}
@@ -176,7 +177,7 @@ func (p *Popup) View(c *ui.Context) {
 		order := p.tabOrder()
 		for i, k := range []ui.Key{ui.Key1, ui.Key2, ui.Key3, ui.Key4, ui.Key5} {
 			if c.Shortcut(ui.Ctrl, k) && i < len(order) {
-				p.view, p.hasSel = order[i], false
+				p.view, p.hasSel, p.appSel = order[i], false, ""
 			}
 		}
 		if (p.view == 1 || p.view == viewUsage) && c.Shortcut(ui.Ctrl, ui.KeyR) && p.OnUsageRefresh != nil {
@@ -191,6 +192,8 @@ func (p *Popup) View(c *ui.Context) {
 			p.CloseSettings()
 		case p.hasSel:
 			p.hasSel = false
+		case p.appSel != "":
+			p.appSel = ""
 		case p.filter != "":
 			p.filter = ""
 		case p.expanded:
@@ -301,6 +304,13 @@ func (p *Popup) side(c *ui.Context) {
 			p.card(c, 1).Children(func() { p.details(c, pr) })
 			return
 		}
+	}
+	if p.view == 0 {
+		if a := p.openApp(); a != nil {
+			p.card(c, 1).Children(func() { p.appDetails(c, a) })
+			return
+		}
+		p.appSel = ""
 	}
 	if p.view == 0 {
 		ui.Column(c.Key("drives")).Grow(1).Basis(0).MinHeight(0).Gap(12).Padding(14, 16).Radius(cardRadius).
@@ -421,24 +431,6 @@ func (p *Popup) icon(c *ui.Context, pr *proc.Process, size float32) {
 	})
 }
 
-// visible returns the processes passing the filter, sorted by score, at
-// most maxRows, dropping those under min.
-func (p *Popup) visible(score func(*proc.Process) float64, min float64) []*proc.Process {
-	var out []*proc.Process
-	for _, pr := range p.Data.Procs.List {
-		if pr.PID <= 4 || strings.EqualFold(pr.Name, "Idle") || !p.match(pr) {
-			continue
-		}
-		if score(pr) > min {
-			out = append(out, pr)
-		}
-	}
-	slices.SortStableFunc(out, func(a, b *proc.Process) int { return cmp.Compare(score(b), score(a)) })
-	return out[:min2(len(out), maxRows)]
-}
-
-func min2(a, b int) int { return min(a, b) }
-
 func (p *Popup) match(pr *proc.Process) bool {
 	q := strings.ToLower(strings.TrimSpace(p.filter))
 	if q == "" {
@@ -458,24 +450,6 @@ func (p *Popup) match(pr *proc.Process) bool {
 		}
 	}
 	return true
-}
-
-// list is a scrolling column of process rows.
-// tone colors each row by its own reading; nil keeps the accent.
-func (p *Popup) list(c *ui.Context, key string, rows []*proc.Process, value func(*proc.Process) (float64, string), max float64, tone func(*proc.Process) ui.Color) {
-	ui.Scroll(c.Key(key)).Grow(1).Basis(0).MinHeight(0).Scrollbars(false).Children(func() {
-		for _, pr := range rows {
-			v, s := value(pr)
-			col := p.pal.accent
-			if tone != nil {
-				col = tone(pr)
-			}
-			p.procRow(c, key, pr, v/math.Max(max, 1e-9), col, s)
-		}
-		if len(rows) == 0 {
-			ui.Text(c, "—").TextColor(p.pal.faint).Padding(4, 6)
-		}
-	})
 }
 
 // monitorTiles are the machine's readings in one card: CPU, RAM and GPU
@@ -571,16 +545,18 @@ func (p *Popup) rateTile(c *ui.Context, key, name, a, b string, av, bv float64, 
 
 var sorts = []string{"CPU", "RAM", "GPU", "Disk", "Net"}
 
-// procCard is every process in one list, sorted by the chosen resource.
-func (p *Popup) procCard(c *ui.Context) {
+// metric is how the process list ranks and reads: one of sorts.
+type metric struct {
+	score func(*proc.Process) float64
+	min   float64
+	text  func(float64) string
+	tone  func(*proc.Process) ui.Color // nil keeps the accent
+}
+
+// metric is the chosen sort's.
+func (p *Popup) metric() metric {
 	pal, st := p.pal, p.Data.Sys
 	mem := func(x *proc.Process) float64 { return float64(x.Mem) }
-	type metric struct {
-		score func(*proc.Process) float64
-		min   float64
-		text  func(float64) string
-		tone  func(*proc.Process) ui.Color // nil keeps the accent
-	}
 	ms := []metric{
 		{func(x *proc.Process) float64 { return x.CPU }, 0.05, pct,
 			func(x *proc.Process) ui.Color { return pal.procLoad(x.CPU) }},
@@ -591,7 +567,14 @@ func (p *Popup) procCard(c *ui.Context) {
 		{func(x *proc.Process) float64 { return x.ReadRate + x.WriteRate }, 1024, bytesShort, nil},
 		{func(x *proc.Process) float64 { return x.NetRate }, 0, netShort, nil},
 	}
-	m := ms[p.sort]
+	return ms[p.sort]
+}
+
+// procCard is every program in one list, its processes added up, sorted by
+// the chosen resource.
+func (p *Popup) procCard(c *ui.Context) {
+	pal := p.pal
+	m := p.metric()
 	ui.Column(c.Key("procs")).Grow(1).Basis(0).MinHeight(0).Gap(8).Padding(12, 14, 8, 14).
 		Radius(cardRadius).Background(pal.card).Border(1, pal.cardBorder).Children(func() {
 		ui.Row(c).Gap(2).AlignItems(ui.Center).Children(func() {
@@ -601,17 +584,36 @@ func (p *Popup) procCard(c *ui.Context) {
 				p.sort = i
 			}
 		})
-		rows := p.visible(m.score, m.min)
 		if p.sort == 4 && !p.Data.Svc {
 			ui.Text(c, "各程序流量需要 wingo 服務").FontSize(11).TextColor(pal.faint).Padding(4, 6)
 			ui.Spacer(c)
 			return
 		}
+		var rows []*app
+		for _, a := range p.apps() {
+			if m.score(&a.sum) > m.min {
+				rows = append(rows, a)
+			}
+		}
+		slices.SortStableFunc(rows, func(a, b *app) int { return cmp.Compare(m.score(&b.sum), m.score(&a.sum)) })
+		rows = rows[:min(len(rows), maxRows)]
 		top := 1.0
 		if len(rows) > 0 {
-			top = m.score(rows[0])
+			top = m.score(&rows[0].sum)
 		}
-		p.list(c, "p", rows, func(x *proc.Process) (float64, string) { v := m.score(x); return v, m.text(v) }, top, m.tone)
+		ui.Scroll(c.Key("p")).Grow(1).Basis(0).MinHeight(0).Scrollbars(false).Children(func() {
+			for _, a := range rows {
+				v := m.score(&a.sum)
+				col := pal.accent
+				if m.tone != nil {
+					col = m.tone(&a.sum)
+				}
+				p.appRow(c, a, v/math.Max(top, 1e-9), col, m.text(v))
+			}
+			if len(rows) == 0 {
+				ui.Text(c, "—").TextColor(pal.faint).Padding(4, 6)
+			}
+		})
 	})
 }
 
@@ -729,7 +731,7 @@ func (p *Popup) tabs(c *ui.Context) {
 			}
 		})
 	if i >= 0 {
-		p.view, p.hasSel = order[i], false
+		p.view, p.hasSel, p.appSel = order[i], false, ""
 	}
 }
 
@@ -752,6 +754,14 @@ func (p *Popup) SetView(view int) {
 func (p *Popup) SelectName(name string) {
 	if p.Data == nil {
 		return
+	}
+	if p.view == 0 { // the monitor lists programs: open the one of that name
+		for _, a := range p.apps() {
+			if len(a.procs) > 1 && strings.EqualFold(a.lead.Short(), name) {
+				p.appSel, p.hasSel = a.key, false
+				return
+			}
+		}
 	}
 	for _, pr := range p.Data.Procs.List {
 		if strings.EqualFold(pr.Short(), name) {
