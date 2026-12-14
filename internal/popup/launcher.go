@@ -5,6 +5,7 @@ import (
 	"log"
 	"math"
 	"net/url"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -36,6 +37,7 @@ const (
 type Launcher struct {
 	Index   *launcher.Index
 	Usage   *launcher.Usage
+	Memory  *launcher.Memory     // what was opened for what was typed
 	Data    func() *monitor.Data // the monitor's latest sample
 	Hide    func()
 	HideNow func()       // immediate hide without fade-out, used on launch
@@ -62,10 +64,11 @@ type Launcher struct {
 	pal       *palette
 	input     ui.Handle
 	wantFocus bool
-	launched  bool    // prevents duplicate launches while dismissing
-	height    int     // the panel's height last told to Resize
-	natural   float64 // the content's own height
-	hs        Spring  // the panel's height, following natural
+	launched  bool            // prevents duplicate launches while dismissing
+	height    int             // the panel's height last told to Resize
+	natural   float64         // the content's own height
+	hs        Spring          // the panel's height, following natural
+	stat      map[string]bool // remembered files found, this opening
 }
 
 // entry is one result row.
@@ -88,7 +91,7 @@ func NewLauncher() *Launcher { return &Launcher{icons: newIconCache()} }
 // Reset clears the query as the window opens.
 func (l *Launcher) Reset() {
 	l.query, l.built, l.sel, l.armed, l.errMsg, l.dirty = "", "\x00", 0, "", "", true
-	l.files, l.filesQ, l.compose = nil, "", ""
+	l.files, l.filesQ, l.compose, l.stat = nil, "", "", nil
 	l.wantFocus = true
 	l.launched = false
 	l.height, l.natural = 0, 0
@@ -256,8 +259,12 @@ func (l *Launcher) activate(e entry) {
 	l.launched = true
 	l.dismissNow()
 	open := e.open
-	usage := l.Usage
+	usage, memory := l.Usage, l.Memory
 	id := e.id
+	q := l.text() // the input is cleared only on the next opening
+	if q == "" || !remembered(id) {
+		memory = nil
+	}
 	go func() {
 		if err := open(); err != nil {
 			log.Print("launcher open: ", err)
@@ -266,6 +273,7 @@ func (l *Launcher) activate(e entry) {
 		if usage != nil && id != "" && !strings.HasPrefix(id, "kill:") {
 			usage.Add(id)
 		}
+		memory.Record(q, id)
 	}()
 }
 
@@ -370,22 +378,44 @@ func gridMove(sel, d, split, n int) int {
 
 func (l *Launcher) searchRows(q string) []entry {
 	var out []entry
+	var ranked []string // what was opened for q before, most chosen first
 	if v, ok := launcher.Calc(q); ok {
 		s := launcher.FormatNumber(v)
 		out = append(out, entry{id: "calc", section: "計算", title: "= " + s, sub: q, glyph: "=", verb: "複製結果",
 			open: func() error { mygo.Clipboard.WriteText(s); return nil }})
+	} else {
+		ranked = l.Memory.Ranked(q)
+	}
+	rank := func(id string) int {
+		if i := slices.Index(ranked, id); i >= 0 {
+			return i
+		}
+		return len(ranked)
 	}
 	if l.Index != nil {
-		rs := l.Index.Search(q, maxApps)
-		for _, r := range rs {
-			// loose subsequence hits only fill in when nothing matched well
-			if rs[0].Score >= 60 && r.Score < 30 {
-				break
+		// past the shown few, so a remembered app further down still shows
+		rs := l.Index.Search(q, 64)
+		if len(rs) > 0 {
+			top := rs[0].Score
+			slices.SortStableFunc(rs, func(a, b launcher.Result) int { return rank(a.ID) - rank(b.ID) })
+			for i, r := range rs {
+				// loose subsequence hits only fill in when nothing matched well
+				if i == maxApps || rank(r.ID) == len(ranked) && top >= 60 && r.Score < 30 {
+					break
+				}
+				out = append(out, l.itemEntry(r))
 			}
-			out = append(out, l.itemEntry(r))
 		}
 	}
-	for _, h := range l.files {
+	files := slices.Clone(l.files)
+	if len(ranked) > 0 {
+		if p, ok := strings.CutPrefix(ranked[0], "file:"); ok && !slices.ContainsFunc(files, func(h everything.Hit) bool { return h.Path == p }) &&
+			strings.Contains(strings.ToLower(filepath.Base(p)), launcher.MemoryKey(q)) && l.exists(p) {
+			files = append(files, everything.Hit{Path: p})
+		}
+		slices.SortStableFunc(files, func(a, b everything.Hit) int { return rank("file:"+a.Path) - rank("file:"+b.Path) })
+	}
+	for _, h := range files {
 		h := h
 		name := filepath.Base(h.Path)
 		e := entry{id: "file:" + h.Path, section: "檔案", title: name, sub: filepath.Dir(h.Path), icon: h.Path, verb: "開啟",
@@ -394,9 +424,39 @@ func (l *Launcher) searchRows(q string) []entry {
 		e.reveal = func() { mygo.Shell.ShowItemInFolder(h.Path) }
 		out = append(out, e)
 	}
+	if len(ranked) > 0 {
+		if i := slices.IndexFunc(out, func(e entry) bool { return e.id == ranked[0] }); i >= 0 {
+			best := out[i]
+			best.section = "最佳結果"
+			out = append([]entry{best}, slices.Delete(out, i, i+1)...)
+		}
+	}
 	out = append(out, entry{id: "web", section: "網路", title: "搜尋「" + q + "」", sub: "Google", glyph: "↗", verb: "搜尋",
 		open: func() error { return mygo.Shell.OpenExternal("https://www.google.com/search?q=" + url.QueryEscape(q)) }})
 	return out
+}
+
+// exists reports whether a remembered local file is still there, once per
+// opening; network paths are skipped, as they can stall.
+func (l *Launcher) exists(p string) bool {
+	if strings.HasPrefix(p, `\\`) || !filepath.IsAbs(p) {
+		return false
+	}
+	ok, seen := l.stat[p]
+	if !seen {
+		_, err := os.Stat(p)
+		ok = err == nil
+		if l.stat == nil {
+			l.stat = map[string]bool{}
+		}
+		l.stat[p] = ok
+	}
+	return ok
+}
+
+// remembered: what opening id from a search teaches the memory.
+func remembered(id string) bool {
+	return strings.HasPrefix(id, "app:") || strings.HasPrefix(id, "sys:") || strings.HasPrefix(id, "file:")
 }
 
 // procRows: "kill name" lists processes to end, ":port" those listening

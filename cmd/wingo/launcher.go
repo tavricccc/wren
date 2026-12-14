@@ -21,6 +21,7 @@ func (a *app) makeLauncher() {
 	a.index = launcher.NewIndex(a.usage)
 	a.lau = popup.NewLauncher()
 	a.lau.Index, a.lau.Usage, a.lau.Accent = a.index, a.usage, a.pop.Accent
+	a.lau.Memory = launcher.LoadMemory()
 	a.lau.Data = func() *monitor.Data { return a.data }
 	a.lwin = mygo.NewWindow(mygo.WindowOptions{
 		Title:         "wingo",

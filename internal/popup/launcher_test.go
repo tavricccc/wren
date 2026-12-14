@@ -4,6 +4,9 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"wingo/internal/everything"
+	"wingo/internal/launcher"
 )
 
 func TestLauncherActivateHidesImmediatelyAndDeduplicates(t *testing.T) {
@@ -93,6 +96,44 @@ func TestLauncherActivateDangerRequiresConfirm(t *testing.T) {
 	case <-opened:
 	case <-time.After(time.Second):
 		t.Fatal("timed out waiting for danger entry open")
+	}
+}
+
+func TestLauncherMemory(t *testing.T) {
+	t.Setenv("AppData", t.TempDir())
+	l := NewLauncher()
+	l.Memory = launcher.LoadMemory()
+	l.HideNow = func() {}
+	l.files = []everything.Hit{{Path: `C:\a\notes.txt`}, {Path: `C:\b\notes.txt`}}
+
+	rows := l.searchRows("notes")
+	if rows[0].id != `file:C:\a\notes.txt` || rows[0].section != "檔案" {
+		t.Fatalf("nothing remembered yet: first %q in %q", rows[0].id, rows[0].section)
+	}
+	l.query = "Notes "
+	picked := rows[1]
+	picked.open = func() error { return nil }
+	l.activate(picked)
+	deadline := time.Now().Add(time.Second)
+	for l.Memory.Len() == 0 && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+
+	rows = l.searchRows("notes")
+	if rows[0].id != `file:C:\b\notes.txt` || rows[0].section != "最佳結果" {
+		t.Fatalf("remembered file not first: %q in %q", rows[0].id, rows[0].section)
+	}
+	n := 0
+	for _, e := range rows {
+		if e.id == rows[0].id {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Fatalf("best result shown %d times", n)
+	}
+	if rows := l.searchRows("1+2"); rows[0].section != "計算" {
+		t.Fatal("a sum stays first")
 	}
 }
 
