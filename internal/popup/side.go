@@ -141,7 +141,11 @@ func (p *Popup) agentStrip(c *ui.Context, gs []agentGroup) {
 		divider()
 		cell("ram", "RAM", func() {
 			s := bytesShort(mem)
-			big(s[:len(s)-1], s[len(s)-1:]+"B", pal.text)
+			unit := s[len(s)-1:]
+			if unit != "B" {
+				unit += "B"
+			}
+			big(s[:len(s)-1], unit, pal.text)
 			if topMem != nil {
 				sub(topMem.Short())
 			}
@@ -219,6 +223,12 @@ func (p *Popup) selected() *proc.Process {
 
 func (p *Popup) agents(c *ui.Context, gs []agentGroup) {
 	pal := p.pal
+	if len(gs) == 0 {
+		p.card(c, 1).Center().Children(func() {
+			ui.Text(c, "沒有 agent 啟動的程序").FontSize(12.5).TextColor(pal.muted)
+		})
+		return
+	}
 	ui.Scroll(c.Key("agents")).Grow(1).Basis(0).MinHeight(0).MarginX(-8).PaddingX(8).ScrollbarInsets(0, 2).Gap(10).Children(func() {
 		for _, ag := range gs {
 			g, gid, rows := ag.g, ag.id, ag.rows
@@ -267,11 +277,6 @@ func (p *Popup) agents(c *ui.Context, gs []agentGroup) {
 				for _, pr := range rows {
 					p.agentRow(c, pr)
 				}
-			})
-		}
-		if len(gs) == 0 {
-			p.card(c, 1).Center().Children(func() {
-				ui.Text(c, "沒有 agent 啟動的程序").FontSize(12.5).TextColor(pal.muted)
 			})
 		}
 	})
