@@ -159,6 +159,11 @@ func (a *app) showTrayMenu() {
 func (a *app) makePanel() {
 	a.pop.Host = a.makeSettingsHost()
 	a.pop.Dash = popup.NewDashboard()
+	a.pop.Dash.SetRange(a.prefs.DashRange)
+	a.pop.Dash.OnRangeChange = func(rng int) {
+		a.prefs.DashRange = rng
+		a.savePrefs()
+	}
 	a.pop.Dash.OnRefresh = func() {
 		if a.usageSvc != nil {
 			a.usageSvc.RefreshNow()

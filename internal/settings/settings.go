@@ -51,6 +51,8 @@ type Settings struct {
 	AntigravityIDE bool `json:"antigravityIDE,omitempty"`
 	// CursorQuota shows Cursor plan usage read from the Cursor app's login.
 	CursorQuota bool `json:"cursorQuota,omitempty"`
+	// DashRange remembers the last selected period in usage analytics (0=today, 1=7d, 2=30d).
+	DashRange int `json:"dashRange,omitempty"`
 }
 
 // DefaultHotkey opens the launcher unless the user chose another.
@@ -75,6 +77,9 @@ func Load() Settings {
 	}
 	if s.PaceMode == "" {
 		s.PaceMode = "historical"
+	}
+	if s.DashRange < 0 || s.DashRange > 2 {
+		s.DashRange = 0
 	}
 	return s
 }

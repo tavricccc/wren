@@ -16,8 +16,9 @@ import (
 // row of tiles, then a chart of it split by model, provider or agent, with
 // the series listed beside it. All fields are used on the main thread.
 type Dashboard struct {
-	Usage     *usage.Snapshot
-	OnRefresh func()
+	Usage         *usage.Snapshot
+	OnRefresh     func()
+	OnRangeChange func(int)
 
 	rng, dim, metric, mode int
 	client                 string
@@ -42,6 +43,14 @@ func NewDashboard() *Dashboard { return &Dashboard{icons: newAgentIconCache()} }
 // SetView chooses the period, the split, the metric and bars or lines.
 func (d *Dashboard) SetView(rng, dim, metric, mode int) {
 	d.rng, d.dim, d.metric, d.mode = rng, dim, metric, mode
+}
+
+// SetRange chooses the period (0=today, 1=7d, 2=30d).
+func (d *Dashboard) SetRange(rng int) {
+	if rng < 0 || rng > 2 {
+		rng = 0
+	}
+	d.rng = rng
 }
 
 // Reset forgets the pointer's place as the window opens.
@@ -102,7 +111,9 @@ func (d *Dashboard) header(c *ui.Context, dash *usage.Dash, now time.Time) {
 			d.clientPills(c, dash.Clients)
 		}
 		ui.Text(c, periodCaption(dash, now)).FontSize(12.5).TextColor(pal.faint).FontFeatures("tnum").SingleLine().Grow(1).Basis(0).MinWidth(0)
-		d.seg(c, "range", []string{"今天", "7 天", "30 天"}, &d.rng)
+		if d.seg(c, "range", []string{"今天", "7 天", "30 天"}, &d.rng) && d.OnRangeChange != nil {
+			d.OnRangeChange(d.rng)
+		}
 		tip := "重新整理 (Ctrl+R)"
 		if s := d.Usage; s != nil && !s.MessagesAt.IsZero() {
 			tip = "重新整理 · 更新於 " + s.MessagesAt.Format("15:04:05")
