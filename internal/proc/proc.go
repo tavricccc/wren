@@ -33,7 +33,7 @@ type Process struct {
 	Started time.Time
 	Ports   []uint16
 
-	CPU       float64 // percent of the whole machine
+	CPU       float64 // percent of one logical core: 100 is a core kept busy
 	Mem       uint64  // private bytes
 	ReadRate  float64 // bytes/s (all I/O, not only disk)
 	WriteRate float64

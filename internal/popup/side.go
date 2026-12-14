@@ -133,7 +133,7 @@ func (p *Popup) agentStrip(c *ui.Context, gs []agentGroup) {
 			if cpu >= 15 {
 				col = pal.procLoad(cpu)
 			}
-			big(strings.TrimSuffix(pct(cpu), "%"), "%", col)
+			big(cores(cpu), "核", col)
 			if top != nil && top.CPU >= 0.1 {
 				sub(top.Short())
 			}
@@ -259,7 +259,7 @@ func (p *Popup) agents(c *ui.Context, gs []agentGroup) {
 						ui.Text(c, g.Host.Label).FontSize(11).TextColor(pal.muted).Background(pal.chip).Radius(6).Padding(1, 7).SingleLine()
 					}
 					ui.Spacer(c)
-					ui.Text(c, fmt.Sprintf("%d 個 · %s · %s", len(rows), pct(cpu), bytesShort(mem))).
+					ui.Text(c, fmt.Sprintf("%d 個 · %s 核 · %s", len(rows), cores(cpu), bytesShort(mem))).
 						FontFeatures("tnum").FontSize(11.5).TextColor(pal.muted).SingleLine()
 					p.killButton(c, "kg"+gid, "全部結束", func() error {
 						var errs []string

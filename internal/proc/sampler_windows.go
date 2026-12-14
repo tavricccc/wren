@@ -3,7 +3,6 @@ package proc
 import (
 	"errors"
 	"os"
-	"runtime"
 	"sort"
 	"strings"
 	"time"
@@ -27,12 +26,11 @@ type Sampler struct {
 	statics map[Key]static
 	prevs   map[Key]prev
 	last    time.Time
-	ncpu    float64
 	self    string
 }
 
 func NewSampler() *Sampler {
-	s := &Sampler{statics: map[Key]static{}, prevs: map[Key]prev{}, ncpu: float64(runtime.NumCPU())}
+	s := &Sampler{statics: map[Key]static{}, prevs: map[Key]prev{}}
 	if h, err := open(uint32(os.Getpid()), windows.PROCESS_QUERY_LIMITED_INFORMATION); err == nil {
 		s.self = userName(h)
 		windows.CloseHandle(h)
@@ -94,7 +92,7 @@ func (s *Sampler) Sample() (*Snapshot, error) {
 			p.Mem = memory(h)
 			r, w := io(h)
 			if pv, ok := s.prevs[p.Key]; ok && !first && dt > 0 {
-				p.CPU = max(0, (cpu-pv.cpu).Seconds()/dt/s.ncpu*100)
+				p.CPU = max(0, (cpu-pv.cpu).Seconds()/dt*100)
 				if r >= pv.read {
 					p.ReadRate = float64(r-pv.read) / dt
 				}

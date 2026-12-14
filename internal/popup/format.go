@@ -96,6 +96,18 @@ func durLong(d time.Duration) string {
 	return fmt.Sprintf("%dm", m)
 }
 
+// cores reads a per-core CPU percent as cores in use: 250 is "2.5".
+func cores(v float64) string {
+	c := v / 100
+	switch {
+	case c < 1:
+		return fmt.Sprintf("%.2f", c)
+	case c < 10:
+		return fmt.Sprintf("%.1f", c)
+	}
+	return fmt.Sprintf("%.0f", c)
+}
+
 func pct(v float64) string {
 	if v < 10 {
 		return fmt.Sprintf("%.1f%%", v)
