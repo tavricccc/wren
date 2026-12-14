@@ -20,8 +20,8 @@ var clientTable = map[string]struct {
 	display string
 	color   string
 }{
-	"claude":                {"Claude Code", "#d97757"},
-	"codex":                 {"Codex", "#7fd1a8"},
+	"claude":                {"Claude", "#d97757"},
+	"codex":                 {"ChatGPT", "#7fd1a8"},
 	"antigravity":           {"Antigravity", "#5aa9ff"},
 	"antigravity-cli":       {"Antigravity CLI", "#6366f1"},
 	"antigravity-extension": {"Antigravity Extension", "#0369a1"},

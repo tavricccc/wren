@@ -137,7 +137,7 @@ func (p *Popup) usageCard(c *ui.Context) {
 		heights[col] += h
 	}
 	if len(cols[0]) == 0 {
-		notice("未偵測到已登入的額度來源", "Claude / Codex / Antigravity / Grok / Cursor")
+		notice("未偵測到已登入的額度來源", "Claude / ChatGPT / Antigravity / Grok / Cursor")
 		return
 	}
 	ui.Scroll(c.Key("u_limits")).Grow(1).Basis(0).MinHeight(0).Scrollbars(false).Children(func() {
@@ -245,10 +245,6 @@ func (p *Popup) agentQuotaBlock(c *ui.Context, idx int, agent usage.AgentUsageSn
 			}
 			ui.Text(c, badge).FontFeatures("tnum").FontSize(10).TextColor(pal.muted).Background(pal.chip).Radius(6).Padding(1, 6).SingleLine()
 		})
-
-		if agent.Identity != nil && agent.Identity.Email != "" {
-			ui.Text(c, agent.Identity.Email).FontSize(10.5).TextColor(pal.muted).SingleLine()
-		}
 
 		if agent.Error != "" && len(agent.Windows) == 0 {
 			msg := localizeQuotaError(agent.Error)
