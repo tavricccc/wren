@@ -44,9 +44,7 @@ func (a *app) startWarmup() {
 	}()
 }
 
-// warmLauncher preloads all launcher app icons off the main thread (visible
-// recent/top apps first, then the remaining apps in batches) using the STA
-// icon worker pool.
+// warmLauncher preloads all launcher app icons in a process of their own.
 func (a *app) warmLauncher() {
 	if os.Getenv("WINGO_SHOT") != "" || !a.warm.launcherDone.CompareAndSwap(false, true) {
 		return
@@ -65,26 +63,14 @@ func (a *app) warmLauncher() {
 			return
 		}
 
-		// Install the first batch (recent + top all-apps) promptly, then load
-		// the rest in chunks so the opening view has icons ready immediately.
-		const batchSize = 35
-		for i := 0; i < len(paths); i += batchSize {
-			if a.quitting {
-				return
+		bmps := popup.LoadFileIconsApart(paths, px)
+		mygo.RunOnMain(func() {
+			a.lau.InstallIcons(bmps)
+			if a.lmo.visible() {
+				a.lwin.Invalidate()
 			}
-			end := min(i+batchSize, len(paths))
-			bmps := popup.LoadFileIcons(paths[i:end], px)
-			ack := make(chan struct{}, 1)
-			mygo.RunOnMain(func() {
-				a.lau.InstallIcons(bmps)
-				if a.lmo.visible() {
-					a.lwin.Invalidate()
-				}
-				ack <- struct{}{}
-			})
-			<-ack
-		}
-		mygo.RunOnMain(a.trimSoon)
+			a.trimSoon()
+		})
 
 		if os.Getenv("WINGO_DEBUG") != "" {
 			log.Printf("warmup: launcher (%d icons) in %v", len(paths), time.Since(t0).Round(time.Millisecond))

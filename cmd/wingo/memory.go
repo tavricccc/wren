@@ -40,8 +40,7 @@ func (a *app) trimSoon() {
 }
 
 // launcherIconPx is the size in pixels the launcher's icons need on the
-// sharpest display. Asking for more is costly: for large icons the Windows
-// shell can keep a 256 px copy of each in this process, 38 MB for 150 apps.
+// sharpest display.
 func launcherIconPx() int {
 	scale := 1.0
 	for _, d := range mygo.Screen.Displays() {

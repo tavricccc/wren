@@ -342,6 +342,12 @@ func trayIcon() []byte {
 }
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == popup.IconHelperArg {
+		if err := popup.ServeIcons(os.Stdin, os.Stdout); err != nil {
+			log.Fatal("icon helper: ", err)
+		}
+		return
+	}
 	if os.Getenv("WINGO_SHOT") == "" && !mygo.App.RequestSingleInstanceLock() {
 		return
 	}

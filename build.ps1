@@ -91,6 +91,8 @@ Copy-Item -Force 'third_party\pawnio\*' (Join-Path $noticesDst 'pawnio\')
 Copy-Item -Force 'third_party\Unicode-LICENSE.txt' $noticesDst
 Copy-Item -Force 'third_party\syrtis-LICENSE.txt' $noticesDst
 Copy-Item -Force 'third_party\tokscale-core-LICENSE.txt' $noticesDst
+Copy-Item -Force 'third_party\DEPENDENCIES.txt' $noticesDst
+Copy-Item -Force 'LICENSE' (Join-Path $noticesDst 'Wren-LICENSE.txt')
 
 # 2. Sensor service
 Remove-Item -Force 'resources\windows\bin\wingo-svc.exe' -ErrorAction SilentlyContinue

@@ -34,3 +34,8 @@ func LoadFileIcons(paths []string, px int) map[string]*ui.Bitmap {
 	}
 	return out
 }
+
+// LoadFileIconsApart is LoadFileIcons: only Windows needs a process for it.
+func LoadFileIconsApart(paths []string, px int) map[string]*ui.Bitmap {
+	return LoadFileIcons(paths, px)
+}

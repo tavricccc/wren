@@ -51,7 +51,7 @@ type dibSection struct {
 type iconJob struct {
 	path string
 	px   int
-	res  chan *ui.Bitmap
+	res  chan *image.NRGBA
 }
 
 var (
@@ -84,23 +84,24 @@ func LoadFileIcon(path string, px int) *ui.Bitmap {
 	if path == "" || px <= 0 {
 		return nil
 	}
-	startIconPool()
-	res := make(chan *ui.Bitmap, 1)
-	iconPoolCh <- iconJob{path: path, px: px, res: res}
-	return <-res
+	return LoadFileIcons([]string{path}, px)[path]
 }
 
 // LoadFileIcons extracts shell icons for all unique non-empty paths in parallel
 // across the background STA worker pool.
 func LoadFileIcons(paths []string, px int) map[string]*ui.Bitmap {
-	out := make(map[string]*ui.Bitmap, len(paths))
+	return iconBitmaps(paths, loadFileImages(paths, px))
+}
+
+func loadFileImages(paths []string, px int) map[string]*image.NRGBA {
+	out := make(map[string]*image.NRGBA, len(paths))
 	if len(paths) == 0 || px <= 0 {
 		return out
 	}
 	startIconPool()
 	type pending struct {
 		path string
-		res  chan *ui.Bitmap
+		res  chan *image.NRGBA
 	}
 	seen := make(map[string]bool, len(paths))
 	jobs := make([]pending, 0, len(paths))
@@ -109,9 +110,9 @@ func LoadFileIcons(paths []string, px int) map[string]*ui.Bitmap {
 			continue
 		}
 		seen[p] = true
-		res := make(chan *ui.Bitmap, 1)
+		res := make(chan *image.NRGBA, 1)
 		jobs = append(jobs, pending{path: p, res: res})
-		go func(path string, ch chan *ui.Bitmap) {
+		go func(path string, ch chan *image.NRGBA) {
 			iconPoolCh <- iconJob{path: path, px: px, res: ch}
 		}(p, res)
 	}
@@ -121,7 +122,7 @@ func LoadFileIcons(paths []string, px int) map[string]*ui.Bitmap {
 	return out
 }
 
-func loadFileIconSTA(path string, px int) *ui.Bitmap {
+func loadFileIconSTA(path string, px int) *image.NRGBA {
 	u16, err := windows.UTF16PtrFromString(path)
 	if err != nil {
 		return nil
@@ -146,11 +147,7 @@ func loadFileIconSTA(path string, px int) *ui.Bitmap {
 	}
 	defer procDeleteObject.Call(hbm)
 
-	img := dibToNRGBA(hbm)
-	if img == nil {
-		return nil
-	}
-	return ui.NewBitmap(img)
+	return dibToNRGBA(hbm)
 }
 
 func comCall(obj unsafe.Pointer, slot int, args ...uintptr) uintptr {
