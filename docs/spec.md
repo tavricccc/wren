@@ -1,7 +1,8 @@
 # Wren spec
 
 Windows 11 (22H2+) only. Go + [mygo](https://mygo.run) native UI (Direct3D, no webview).
-License: GPL-3.0.
+License: GPL-3.0. The launcher's search memory and the spring animation are ported from
+[Pane](https://github.com/LBEILC/Pane) (GPL-3.0); its pinyin table comes from there too.
 
 ## 1. Launcher
 

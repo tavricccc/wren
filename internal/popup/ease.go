@@ -5,7 +5,8 @@ import (
 	"time"
 )
 
-// Easing curves.
+// Easing curves, with the values Pane uses (https://github.com/LBEILC/Pane,
+// GPL-3.0); Spring below follows its resize spring.
 var (
 	EaseSpring = Bezier(0.34, 1.36, 0.64, 1) // entrances: a slight bounce
 	EaseSmooth = Bezier(0.2, 0, 0, 1)        // exits and fades

@@ -14,7 +14,8 @@ import (
 
 // Memory remembers which result was opened for what was typed, so the same
 // input finds it first next time. Each input keeps its last few choices; the
-// one chosen most among them wins, the latest on a tie.
+// one chosen most among them wins, the latest on a tie. Ported from Pane's
+// SearchMemory (https://github.com/LBEILC/Pane, GPL-3.0).
 type Memory struct {
 	mu   sync.Mutex
 	hist map[string][]Pick // newest first

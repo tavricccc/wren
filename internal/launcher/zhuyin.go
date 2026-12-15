@@ -9,6 +9,7 @@ import (
 
 // pinyin.tsv: code point (hex) TAB toneless pinyin readings, comma
 // separated. Derived from Unicode Unihan (see third_party/Unicode-LICENSE.txt),
+// copied from Pane (https://github.com/LBEILC/Pane).
 // ü is written u (lü → lu), so lu/nu get both
 // readings.
 //
