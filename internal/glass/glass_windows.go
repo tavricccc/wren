@@ -1,5 +1,5 @@
 // Package glass puts a rounded pane of frosted glass under a window's
-// content, as Pane does: Windows.UI.Composition draws the blurred desktop
+// content: Windows.UI.Composition draws the blurred desktop
 // behind the window (a host backdrop brush), a tint and a hairline edge,
 // clipped to corners rounder than the 8 DIPs Windows 11 allows, on a
 // target below what mygo draws in its child surface window. The window must be Transparent, so its

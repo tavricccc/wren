@@ -210,7 +210,7 @@ type Usage struct {
 
 func LoadUsage() *Usage {
 	dir, _ := os.UserConfigDir()
-	u := &Usage{counts: map[string]int{}, path: filepath.Join(dir, "wingo", "usage.json")}
+	u := &Usage{counts: map[string]int{}, path: filepath.Join(dir, "Wren", "usage.json")}
 	if b, err := os.ReadFile(u.path); err == nil {
 		_ = json.Unmarshal(b, &u.counts)
 	}

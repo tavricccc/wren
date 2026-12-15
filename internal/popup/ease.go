@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-// Pane's curves.
+// Easing curves.
 var (
 	EaseSpring = Bezier(0.34, 1.36, 0.64, 1) // entrances: a slight bounce
 	EaseSmooth = Bezier(0.2, 0, 0, 1)        // exits and fades

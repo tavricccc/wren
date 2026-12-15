@@ -131,7 +131,7 @@ func (m *ctxMenu) height() float32 {
 	return h
 }
 
-func NewLauncher() *Launcher { return &Launcher{icons: newIconCache()} }
+func NewLauncher() *Launcher { return &Launcher{icons: newIconCache(80)} }
 
 // Reset clears the query as the window opens.
 func (l *Launcher) Reset() {
@@ -146,7 +146,6 @@ func (l *Launcher) Reset() {
 
 func (l *Launcher) View(c *ui.Context) {
 	l.pal = l.Look.palette(c)
-	l.icons.frame()
 	pal := l.pal
 	l.refresh()
 	l.keys(c)
@@ -202,6 +201,7 @@ func (l *Launcher) View(c *ui.Context) {
 	if l.menu.open {
 		l.contextMenuView(c)
 	}
+	l.icons.flush(l.Post)
 }
 
 func (l *Launcher) searchBar(c *ui.Context) {
@@ -834,7 +834,7 @@ func (l *Launcher) icon(c *ui.Context, e entry, size float32) {
 		})
 		return
 	}
-	if bmp := l.icons.get(c, e.icon, size); bmp != nil {
+	if bmp := l.icons.get(e.icon); bmp != nil {
 		ui.Image(c, bmp).Size(size, size)
 		return
 	}
@@ -869,35 +869,57 @@ func (l *Launcher) hints(c *ui.Context, e entry) {
 	})
 }
 
-// iconCache decodes file icons a few per frame.
+// iconCache caches decoded file icons by path and loads missing ones off the
+// main thread so View never stalls on Windows shell I/O.
 type iconCache struct {
-	bmps  map[string]*ui.Bitmap
-	loads int
+	px      int
+	bmps    map[string]*ui.Bitmap
+	pending map[string]bool
+	queued  []string
 }
 
-func newIconCache() *iconCache { return &iconCache{bmps: map[string]*ui.Bitmap{}} }
+func newIconCache(px int) *iconCache {
+	return &iconCache{
+		px:      px,
+		bmps:    map[string]*ui.Bitmap{},
+		pending: map[string]bool{},
+	}
+}
 
-func (ic *iconCache) frame() { ic.loads = 0 }
-
-func (ic *iconCache) get(c *ui.Context, path string, size float32) *ui.Bitmap {
+func (ic *iconCache) get(path string) *ui.Bitmap {
 	if path == "" {
 		return nil
 	}
-	key := path + "@" + strconv.Itoa(int(size))
-	bmp, ok := ic.bmps[key]
-	if ok {
+	if bmp, ok := ic.bmps[path]; ok {
 		return bmp
 	}
-	if ic.loads >= 6 {
-		c.Invalidate()
-		return nil
+	if !ic.pending[path] {
+		ic.pending[path] = true
+		ic.queued = append(ic.queued, path)
 	}
-	ic.loads++
-	if data, err := mygo.Shell.FileIcon(path, int(size*2)); err == nil {
-		bmp, _ = ui.DecodeBitmap(data)
+	return nil
+}
+
+func (ic *iconCache) flush(post func(func())) {
+	if len(ic.queued) == 0 || post == nil {
+		return
 	}
-	ic.bmps[key] = bmp
-	return bmp
+	batch := ic.queued
+	ic.queued = nil
+	px := ic.px
+	go func() {
+		bmps := LoadFileIcons(batch, px)
+		post(func() { ic.install(bmps) })
+	}()
+}
+
+func (ic *iconCache) install(bmps map[string]*ui.Bitmap) {
+	for path, bmp := range bmps {
+		delete(ic.pending, path)
+		if _, ok := ic.bmps[path]; !ok {
+			ic.bmps[path] = bmp
+		}
+	}
 }
 
 // text is the query searched for: what is typed, and what an input method
@@ -907,9 +929,9 @@ func (l *Launcher) text() string { return strings.TrimSpace(l.query + l.compose)
 // SetQuery types q, as if the user had.
 func (l *Launcher) SetQuery(q string) { l.query = q }
 
-// RecentIconPaths returns unique icon paths for the launcher's opening
-// view: the recent grid and the first lines of all apps.
-func (l *Launcher) RecentIconPaths() []string {
+// AllIconPaths returns unique icon paths for the launcher's opening view in
+// priority order: recent items first, then all installed apps.
+func (l *Launcher) AllIconPaths() []string {
 	if l.Index == nil {
 		return nil
 	}
@@ -924,34 +946,27 @@ func (l *Launcher) RecentIconPaths() []string {
 	for _, r := range l.Index.Search("", gridCols*2) {
 		add(r.Item.Icon)
 	}
-	apps := l.Index.Apps()
-	for _, it := range apps[:min(len(apps), gridCols*3)] {
+	for _, it := range l.Index.Apps() {
 		add(it.Icon)
 	}
 	return paths
 }
 
-// HasIcon reports whether path's icon at the given DIP size is already cached.
-func (l *Launcher) HasIcon(path string, size float32) bool {
+// HasIcon reports whether path's icon is already cached.
+func (l *Launcher) HasIcon(path string) bool {
 	if path == "" || l.icons == nil {
 		return true
 	}
-	_, ok := l.icons.bmps[path+"@"+strconv.Itoa(int(size))]
+	_, ok := l.icons.bmps[path]
 	return ok
 }
 
-// InstallIcons merges pre-decoded launcher icons for the given DIP size on the main thread.
-func (l *Launcher) InstallIcons(size float32, bmps map[string]*ui.Bitmap) {
+// InstallIcons merges pre-decoded launcher icons on the main thread.
+func (l *Launcher) InstallIcons(bmps map[string]*ui.Bitmap) {
 	if l.icons == nil {
-		l.icons = newIconCache()
+		l.icons = newIconCache(80)
 	}
-	suffix := "@" + strconv.Itoa(int(size))
-	for path, bmp := range bmps {
-		key := path + suffix
-		if _, ok := l.icons.bmps[key]; !ok {
-			l.icons.bmps[key] = bmp
-		}
-	}
+	l.icons.install(bmps)
 }
 
 func (l *Launcher) openMenu(e entry) {

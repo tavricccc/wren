@@ -9,7 +9,7 @@ import (
 	"github.com/egoist/mygo"
 )
 
-// installed reports whether this wingo runs from where the installer puts
+// installed reports whether this Wren runs from where the installer puts
 // it, %LOCALAPPDATA%\Programs, rather than from a build of the repo.
 func installed() bool {
 	exe, err := os.Executable()

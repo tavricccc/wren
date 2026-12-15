@@ -1,11 +1,11 @@
-# wingo spec
+# Wren spec
 
 Windows 11 (22H2+) only. Go + [mygo](https://mygo.run) native UI (Direct3D, no webview).
-License: GPL-3.0 — the launcher is a port of [Pane](https://github.com/LBEILC/Pane).
+License: GPL-3.0.
 
-## 1. Launcher (ported from Pane)
+## 1. Launcher
 
-- Frosted-glass search window (mygo `Vibrancy`), Pane layout: query row, action row, results, key-hint footer.
+- Frosted-glass search window (mygo `Vibrancy`), layout: query row, action row, results, key-hint footer.
 - Only native hook kept: Win key / Start button opens the launcher instead of the Start menu.
 - Sources
   - Start menu shortcuts (user + common), UWP/packaged apps, `.exe` remembered after first launch.
@@ -42,9 +42,9 @@ Tray icon; click opens a wide bento popup anchored above the tray (design: `docs
 ## 3. Architecture
 
 ```
-wingo.exe  (user)    UI, launcher, tray, unprivileged collectors
+Wren.exe   (user)    UI, launcher, tray, unprivileged collectors
    ⇅ named pipe
-wingo-svc  (SYSTEM)  PawnIO temps, ETW per-process net/disk, elevated process info
+wren-svc   (SYSTEM)  PawnIO temps, ETW per-process net/disk, elevated process info
 ```
 
 Without the service those fields are hidden, never faked.
@@ -55,4 +55,4 @@ Without the service those fields are hidden, never faked.
 
 ## Open
 
-- Elevation strategy for the Win-key hook over elevated windows (Pane: optional run-as-admin).
+- Elevation strategy for the Win-key hook over elevated windows (optional run-as-admin).

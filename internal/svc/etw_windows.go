@@ -37,7 +37,7 @@ var (
 )
 
 const (
-	sessionName = "wingo-net"
+	sessionName = "wren-net"
 
 	propsSize   = 120 // EVENT_TRACE_PROPERTIES
 	logfileSize = 448 // EVENT_TRACE_LOGFILEW

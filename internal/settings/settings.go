@@ -1,4 +1,4 @@
-// Package settings keeps wingo's preferences in %APPDATA%\wingo\settings.json.
+// Package settings keeps Wren's preferences in %APPDATA%\Wren\settings.json.
 package settings
 
 import (
@@ -61,12 +61,53 @@ type Settings struct {
 // DefaultHotkey opens the launcher unless the user chose another.
 const DefaultHotkey = "Alt+Space"
 
-func path() string {
-	dir, err := os.UserConfigDir()
+func dir() string {
+	d, err := os.UserConfigDir()
 	if err != nil {
-		dir = "."
+		d = "."
 	}
-	return filepath.Join(dir, "wingo", "settings.json")
+	return filepath.Join(d, "Wren")
+}
+
+func path() string {
+	return filepath.Join(dir(), "settings.json")
+}
+
+// Migrate copies user data (settings.json, usage.json, memory.json) from the
+// legacy wingo config folder to Wren when the target files do not exist yet.
+func Migrate() {
+	base, err := os.UserConfigDir()
+	if err != nil {
+		return
+	}
+	oldDir := filepath.Join(base, "wingo")
+	entries, err := os.ReadDir(oldDir)
+	if err != nil {
+		return
+	}
+	newDir := filepath.Join(base, "Wren")
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		dst := filepath.Join(newDir, e.Name())
+		if _, err := os.Stat(dst); err == nil {
+			continue
+		}
+		data, err := os.ReadFile(filepath.Join(oldDir, e.Name()))
+		if err != nil {
+			continue
+		}
+		if err := os.MkdirAll(newDir, 0o755); err != nil {
+			return
+		}
+		tmp := dst + ".tmp"
+		if err := os.WriteFile(tmp, data, 0o644); err == nil {
+			_ = os.Rename(tmp, dst)
+		} else {
+			_ = os.Remove(tmp)
+		}
+	}
 }
 
 // Load returns the saved settings, or defaults.

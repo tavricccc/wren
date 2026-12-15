@@ -1,9 +1,9 @@
-// Package svc is wingo-svc, the privileged half of wingo: it reads
+// Package svc is wren-svc, the privileged half of Wren: it reads
 // sensors that need administrator rights and answers the UI over a
 // named pipe, one JSON line per request.
 package svc
 
-const PipeName = `\\.\pipe\wingo-svc`
+const PipeName = `\\.\pipe\wren-svc`
 
 // Reading is the answer to a "sensors" request.
 type Reading struct {

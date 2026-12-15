@@ -5,17 +5,14 @@ existing popup. The parsing core comes from
 [Syrtis-Windows](https://github.com/Nanako0129/Syrtis-Windows) (MIT, which vendors
 `tokscale-core`, also MIT); every pixel of UI is our own Go/mygo code.
 
-Reference: the original's screenshots (Overview, Quota, Models, Daily, Hourly,
-Agents) at `Nanako0129/syrtis/docs/screenshots/`. Its flyout is ~400pt wide, the
-same as our popup, so its layout carries over without shrinking.
-
 ## 1. Engine
 
 - `third_party/syrtis` — git submodule → `Nanako0129/Syrtis-Windows`, pinned to a
   commit; its own `vendor/tokscale-core` submodule is initialised recursively.
 - `build.ps1` runs `cargo build --release -p tb_core_ffi` (target dir on `R:\`
-  when mounted) and copies `tb_core_ffi.dll` next to `wingo.exe`; the NSIS
-  installer ships it. Bumping the engine = moving the submodule pin.
+  when mounted, reused when unchanged) and copies `tb_core_ffi.dll` next to
+  `Wren.exe`; the NSIS installer ships it. Bumping the engine = moving the
+  submodule pin.
 - Third-party notices: Syrtis-Windows and tokscale-core MIT texts.
 - No cgo: `syscall.NewLazyDLL`. Every export returns a UTF-8 JSON
   `{"ok":…,"data":…}` string released with `tb_free` (verified with a Go smoke
@@ -61,7 +58,7 @@ the UI: rate every 10 s, reports every 30 s (engine caches ≤30 s), quota every
 Top tabs become **Monitor / 用量 / Agents / Ports** (Agents keeps the running
 process trees and kill actions).
 
-用量 layout, top to bottom, following the original:
+用量 layout, top to bottom:
 
 1. Header: live `tok/min`, refresh.
 2. Client tabs: 全部 · Claude · Codex · Antigravity · OpenCode … (only clients

@@ -47,9 +47,12 @@ var (
 )
 
 // newMotion moves win, whose panel is width DIPs wide inside shell.
+// Dim starts at 0.998 (opacity 0.002 > 0.001) so the window's initial hidden
+// GPU frame actually paints—warming D3D11 pipelines, fonts, and the shared
+// glyph atlas—while remaining visually invisible when first uncloaked.
 func newMotion(win *mygo.Window, look *popup.Look, shell popup.Shell, width int) *motion {
 	m := &motion{win: win, look: look, shell: shell, width: width}
-	m.look.Dim = 1
+	m.look.Dim = 0.998
 	return m
 }
 

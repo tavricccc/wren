@@ -5,82 +5,48 @@ import (
 	"log"
 	"os"
 	"slices"
-	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
 
 	"wingo/internal/monitor"
 	"wingo/internal/popup"
 	"wingo/internal/proc"
-	"wingo/internal/usage"
 )
 
-// warmupState tracks one-time startup warmup stages so each window/tab is
-// pre-rendered and its icons/fonts are cached before the user opens it.
+// warmupState tracks one-time background preload stages so icons and fonts
+// are cached off the main thread before the user opens a window.
 type warmupState struct {
-	panelMu      sync.Mutex
 	launcherDone atomic.Bool
 	monitorDone  atomic.Bool
-	usageDone    atomic.Bool
 }
 
-// startWarmup kicks off background preloading of embedded agent icons, system
-// font enumeration, the tray menu window, and the settings page.
+// startWarmup preloads embedded agent brand icons and enumerates system font
+// families off the main thread.
 func (a *app) startWarmup() {
 	if os.Getenv("WINGO_SHOT") != "" {
 		return
 	}
 	go func() {
 		t0 := time.Now()
-		// 1. Decode all embedded agent SVG/PNG icons off the main thread.
 		agentIcons := popup.DecodeAllAgentIcons()
-		// 2. Enumerate system font families off the main thread.
 		fonts, monoFonts := popup.CollectFontChoices()
 
-		ack := make(chan struct{}, 1)
 		mygo.RunOnMain(func() {
 			a.pop.InstallAgentIcons(agentIcons)
 			a.pop.PreloadFonts(fonts, monoFonts)
-			ack <- struct{}{}
 		})
-		<-ack
-
-		// 3. Warm up the tray right-click menu layout, SVG icons, and fonts.
-		a.warmFrame(a.trayWin, func() bool {
-			if a.quitting || a.tmo.visible() {
-				return false
-			}
-			a.trayMenu.Reset()
-			a.trayMenu.Accent = a.pop.Accent
-			return true
-		}, nil)
-
-		// 4. Warm up the in-popup Settings page (widgets, font picker, agent dirs).
-		a.warm.panelMu.Lock()
-		a.warmFrame(a.panel, func() bool {
-			if a.quitting || a.pmo.visible() {
-				return false
-			}
-			a.pop.ResetToSettings()
-			return true
-		}, func() {
-			if !a.pmo.visible() {
-				a.pop.Reset()
-			}
-		})
-		a.warm.panelMu.Unlock()
 
 		if os.Getenv("WINGO_DEBUG") != "" {
-			log.Printf("warmup: static assets + tray + settings in %v", time.Since(t0).Round(time.Millisecond))
+			log.Printf("warmup: static assets in %v", time.Since(t0).Round(time.Millisecond))
 		}
 	}()
 }
 
-// warmLauncher preloads the launcher's initial grid icons and renders one
-// hidden frame so the grid layout, text shaping, and window height are ready.
+// warmLauncher preloads all launcher app icons off the main thread (visible
+// recent/top apps first, then the remaining apps in batches) using the STA
+// icon worker pool.
 func (a *app) warmLauncher() {
 	if os.Getenv("WINGO_SHOT") != "" || !a.warm.launcherDone.CompareAndSwap(false, true) {
 		return
@@ -89,30 +55,32 @@ func (a *app) warmLauncher() {
 		t0 := time.Now()
 		pathsCh := make(chan []string, 1)
 		mygo.RunOnMain(func() {
-			pathsCh <- a.lau.RecentIconPaths()
+			pathsCh <- a.lau.AllIconPaths()
 		})
 		paths := <-pathsCh
+		if len(paths) == 0 {
+			return
+		}
 
-		// Preload both grid (40 DIP) and search-row (30 DIP) icon sizes.
-		gridBmps := preloadFileIcons(paths, 40)
-		rowBmps := preloadFileIcons(paths, 30)
-
-		ack := make(chan struct{}, 1)
-		mygo.RunOnMain(func() {
-			a.lau.InstallIcons(40, gridBmps)
-			a.lau.InstallIcons(30, rowBmps)
-			ack <- struct{}{}
-		})
-		<-ack
-
-		a.warmFrame(a.lwin, func() bool {
-			if a.quitting || a.lmo.visible() {
-				return false
+		// Install the first batch (recent + top all-apps) promptly, then load
+		// the rest in chunks so the opening view has icons ready immediately.
+		const batchSize = 35
+		for i := 0; i < len(paths); i += batchSize {
+			if a.quitting {
+				return
 			}
-			a.lau.Reset()
-			a.lau.Accent = a.pop.Accent
-			return true
-		}, nil)
+			end := min(i+batchSize, len(paths))
+			bmps := popup.LoadFileIcons(paths[i:end], 80)
+			ack := make(chan struct{}, 1)
+			mygo.RunOnMain(func() {
+				a.lau.InstallIcons(bmps)
+				if a.lmo.visible() {
+					a.lwin.Invalidate()
+				}
+				ack <- struct{}{}
+			})
+			<-ack
+		}
 
 		if os.Getenv("WINGO_DEBUG") != "" {
 			log.Printf("warmup: launcher (%d icons) in %v", len(paths), time.Since(t0).Round(time.Millisecond))
@@ -120,8 +88,8 @@ func (a *app) warmLauncher() {
 	}()
 }
 
-// warmMonitor preloads icons for top processes and renders hidden frames of
-// the Monitor, Agents, and Ports tabs on the first sample.
+// warmMonitor preloads icons for top processes off the main thread on the
+// first monitor sample.
 func (a *app) warmMonitor(d *monitor.Data) {
 	if d == nil || os.Getenv("WINGO_SHOT") != "" || !a.warm.monitorDone.CompareAndSwap(false, true) {
 		return
@@ -129,128 +97,21 @@ func (a *app) warmMonitor(d *monitor.Data) {
 	go func() {
 		t0 := time.Now()
 		paths := collectProcessIconPaths(d, 48)
-		bmps := preloadFileIcons(paths, 16)
-
-		ack := make(chan struct{}, 1)
-		mygo.RunOnMain(func() {
-			a.pop.InstallIcons(bmps)
-			ack <- struct{}{}
-		})
-		<-ack
-
-		// Warm up Agents (2), Ports (3), then leave the panel on Monitor (0).
-		a.warm.panelMu.Lock()
-		defer a.warm.panelMu.Unlock()
-		for _, view := range []int{2, 3, 0} {
-			v := view
-			ok := a.warmFrame(a.panel, func() bool {
-				if a.quitting || a.pmo.visible() {
-					return false
-				}
-				a.pop.Reset()
-				a.pop.Data = a.data
-				a.pop.Usage = a.usageSnap
-				a.pop.SetView(v)
-				return true
-			}, nil)
-			if !ok {
-				return
-			}
-			time.Sleep(5 * time.Millisecond)
-		}
-
-		if os.Getenv("WINGO_DEBUG") != "" {
-			log.Printf("warmup: monitor/agents/ports (%d icons) in %v", len(paths), time.Since(t0).Round(time.Millisecond))
-		}
-	}()
-}
-
-// warmUsage renders a hidden frame of the usage tab once
-// the initial usage snapshot finishes loading.
-func (a *app) warmUsage(snap *usage.Snapshot) {
-	if snap == nil || snap.Loading || snap.Graph == nil || os.Getenv("WINGO_SHOT") != "" {
-		return
-	}
-	if !a.warm.usageDone.CompareAndSwap(false, true) {
-		return
-	}
-	go func() {
-		t0 := time.Now()
-		a.warm.panelMu.Lock()
-		defer a.warm.panelMu.Unlock()
-		ok := a.warmFrame(a.panel, func() bool {
-			if a.quitting || a.pmo.visible() {
-				return false
-			}
-			a.pop.Reset()
-			a.pop.Data = a.data
-			a.pop.Usage = a.usageSnap
-			a.pop.SetView(1)
-			return true
-		}, nil)
-		if !ok {
+		if len(paths) == 0 {
 			return
 		}
-
-		// Restore the Monitor tab while still hidden.
-		a.warmFrame(a.panel, func() bool {
-			if a.quitting || a.pmo.visible() {
-				return false
+		bmps := popup.LoadFileIcons(paths, 32)
+		mygo.RunOnMain(func() {
+			a.pop.InstallIcons(bmps)
+			if a.pmo.visible() {
+				a.panel.Invalidate()
 			}
-			a.pop.Reset()
-			a.pop.Data = a.data
-			a.pop.Usage = a.usageSnap
-			a.pop.SetView(0)
-			return true
-		}, nil)
+		})
 
 		if os.Getenv("WINGO_DEBUG") != "" {
-			log.Printf("warmup: usage in %v", time.Since(t0).Round(time.Millisecond))
+			log.Printf("warmup: monitor (%d icons) in %v", len(paths), time.Since(t0).Round(time.Millisecond))
 		}
 	}()
-}
-
-// warmFrame mutates state via win.Update (which marks the hidden surface dirty)
-// and then synchronously triggers a full layout + paint pass via CapturePage.
-func (a *app) warmFrame(win *mygo.Window, prepare func() bool, restore func()) bool {
-	if win == nil {
-		return false
-	}
-	ready := make(chan bool, 1)
-	win.Update(func() {
-		ready <- prepare()
-	})
-	if !<-ready {
-		return false
-	}
-	_, _ = win.CapturePage()
-	if restore != nil {
-		done := make(chan struct{}, 1)
-		win.Update(func() {
-			restore()
-			done <- struct{}{}
-		})
-		<-done
-	}
-	return true
-}
-
-// preloadFileIcons fetches and decodes file icons for paths at the given DIP size.
-// Shell.FileIcon hops briefly to the main thread per item; PNG decoding runs off it.
-func preloadFileIcons(paths []string, size float32) map[string]*ui.Bitmap {
-	out := make(map[string]*ui.Bitmap, len(paths))
-	px := int(size * 2)
-	for _, p := range paths {
-		if p == "" {
-			continue
-		}
-		var bmp *ui.Bitmap
-		if data, err := mygo.Shell.FileIcon(p, px); err == nil {
-			bmp, _ = ui.DecodeBitmap(data)
-		}
-		out[p] = bmp
-	}
-	return out
 }
 
 // collectProcessIconPaths picks unique executable paths for the most visible

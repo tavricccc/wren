@@ -9,7 +9,7 @@ import (
 
 // pinyin.tsv: code point (hex) TAB toneless pinyin readings, comma
 // separated. Derived from Unicode Unihan (see third_party/Unicode-LICENSE.txt),
-// the same table Pane ships. ü is written u (lü → lu), so lu/nu get both
+// ü is written u (lü → lu), so lu/nu get both
 // readings.
 //
 //go:embed data/pinyin.tsv

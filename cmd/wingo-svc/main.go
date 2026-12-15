@@ -1,12 +1,12 @@
-// wingo-svc is the privileged service behind wingo: CPU temperature
+// wren-svc is the privileged service behind Wren: CPU temperature
 // through PawnIO and per-process network traffic through ETW.
 //
-//	wingo-svc setup      install PawnIO when missing, then install (administrator)
-//	wingo-svc install    copy itself to Program Files, register and start
-//	                     the service, or update the one installed (administrator)
-//	wingo-svc uninstall  stop and remove it (administrator)
-//	wingo-svc run        serve in the console, for debugging (administrator)
-//	wingo-svc read       print one reading from the running service
+//	wren-svc setup      install PawnIO when missing, then install (administrator)
+//	wren-svc install    copy itself to Program Files, register and start
+//	                    the service, or update the one installed (administrator)
+//	wren-svc uninstall  stop and remove it (administrator)
+//	wren-svc run        serve in the console, for debugging (administrator)
+//	wren-svc read       print one reading from the running service
 package main
 
 import (
@@ -26,7 +26,7 @@ import (
 	wsvc "wingo/internal/svc"
 )
 
-const name = "wingo-svc"
+const name = "wren-svc"
 
 func main() {
 	if inService, err := svc.IsWindowsService(); err == nil && inService {
@@ -91,7 +91,16 @@ func (handler) Execute(_ []string, req <-chan svc.ChangeRequest, st chan<- svc.S
 
 // home is where the service runs from: a folder only administrators can
 // write, since the service runs as LocalSystem.
-func home() string { return filepath.Join(os.Getenv("ProgramFiles"), "wingo") }
+func home() string { return filepath.Join(os.Getenv("ProgramFiles"), "Wren") }
+
+func removeLegacyService(m *mgr.Mgr) {
+	if s, err := m.OpenService("wingo-svc"); err == nil {
+		stop(s)
+		_ = s.Delete()
+		s.Close()
+	}
+	_ = os.RemoveAll(filepath.Join(os.Getenv("ProgramFiles"), "wingo"))
+}
 
 func install() error {
 	m, err := mgr.Connect()
@@ -99,9 +108,10 @@ func install() error {
 		return err
 	}
 	defer m.Disconnect()
+	removeLegacyService(m)
 	cfg := mgr.Config{
-		DisplayName: "wingo sensors",
-		Description: "Reads CPU temperature and per-process network traffic for wingo.",
+		DisplayName: "Wren sensors",
+		Description: "Reads CPU temperature and per-process network traffic for Wren.",
 		StartType:   mgr.StartAutomatic,
 	}
 	if s, err := m.OpenService(name); err == nil {

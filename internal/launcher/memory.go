@@ -37,7 +37,7 @@ const (
 // LoadMemory reads the memory saved under the user's config folder.
 func LoadMemory() *Memory {
 	dir, _ := os.UserConfigDir()
-	return loadMemory(filepath.Join(dir, "wingo", "memory.json"))
+	return loadMemory(filepath.Join(dir, "Wren", "memory.json"))
 }
 
 func loadMemory(path string) *Memory {

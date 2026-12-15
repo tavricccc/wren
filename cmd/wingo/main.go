@@ -1,4 +1,4 @@
-// Wingo is a Windows 11 launcher and system monitor that lives in the
+// Wren is a Windows 11 launcher and system monitor that lives in the
 // notification area.
 package main
 
@@ -184,7 +184,7 @@ func (a *app) makePanel() {
 		}
 	}
 	a.panel = mygo.NewWindow(mygo.WindowOptions{
-		Title:         "wingo",
+		Title:         "Wren",
 		Panel:         true,
 		Hidden:        true,
 		Frameless:     true,
@@ -196,6 +196,7 @@ func (a *app) makePanel() {
 		Content:       ui.View(a.pop.View),
 	})
 	a.pop.Close = func() { a.pmo.hide() }
+	a.pop.Post = func(fn func()) { mygo.RunOnMain(func() { a.panel.Update(fn) }) }
 	a.panel.OnClose(func(e *mygo.CloseEvent) {
 		if !a.quitting {
 			e.PreventDefault()
@@ -229,7 +230,7 @@ func (a *app) makeTrayMenu() {
 		return ""
 	}
 	a.trayWin = mygo.NewWindow(mygo.WindowOptions{
-		Title:         "wingo menu",
+		Title:         "Wren menu",
 		Panel:         true,
 		Hidden:        true,
 		Frameless:     true,
@@ -252,7 +253,7 @@ func (a *app) makeTrayMenu() {
 func (a *app) ready() {
 	a.firstLogin()
 	var err error
-	a.tray, err = mygo.NewTray(mygo.TrayOptions{Icon: trayIcon(), ToolTip: "wingo"})
+	a.tray, err = mygo.NewTray(mygo.TrayOptions{Icon: trayIcon(), ToolTip: "Wren"})
 	if err != nil {
 		log.Fatal("tray: ", err)
 	}
@@ -269,7 +270,6 @@ func (a *app) ready() {
 				a.panel.Update(func() { a.pop.Usage = snap })
 			}
 		})
-		a.warmUsage(snap)
 	})
 	a.usageSnap = a.usageSvc.Snapshot()
 	a.pop.Usage = a.usageSnap
@@ -343,6 +343,7 @@ func main() {
 	if os.Getenv("WINGO_SHOT") == "" && !mygo.App.RequestSingleInstanceLock() {
 		return
 	}
+	settings.Migrate()
 	a := &app{pop: popup.New(), prefs: settings.Load()}
 	a.pop.Accent = a.prefs.Accent
 	popup.SetFont(a.prefs.Font)
@@ -359,7 +360,7 @@ func main() {
 	if v := os.Getenv("WINGO_ACCENT"); v != "" {
 		a.pop.Accent = v
 	}
-	mygo.App.SetName("wingo")
+	mygo.App.SetName("Wren")
 	mygo.App.SetActivationPolicy(mygo.ActivationPolicyAccessory)
 	mygo.App.OnWindowAllClosed(func() {})
 	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) { a.quitting = true })

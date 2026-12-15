@@ -42,7 +42,7 @@ func (a *app) makeLauncher() {
 	a.lau.Memory = launcher.LoadMemory()
 	a.lau.Data = func() *monitor.Data { return a.data }
 	a.lwin = mygo.NewWindow(mygo.WindowOptions{
-		Title:         "wingo",
+		Title:         "Wren",
 		Panel:         true,
 		Hidden:        true,
 		Frameless:     true,

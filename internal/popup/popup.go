@@ -13,7 +13,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
 	"wingo/internal/monitor"
@@ -39,6 +38,7 @@ type Popup struct {
 	Usage          *usage.Snapshot
 	Host           *SettingsHost
 	Close          func()
+	Post           func(func()) // runs fn on the main thread and redraws
 	OnUsageRefresh func()
 	OnExpand       func(bool)    // the panel expands or collapses
 	OnPanel        func(ui.Rect) // where the panel is in the window, past the shell's pad
@@ -65,9 +65,8 @@ type Popup struct {
 	slidePos, slideFrom, slideTo float64
 	slideAt                      time.Time
 	set                          settingsState
-	icons                        map[string]*ui.Bitmap
+	icons                        *iconCache
 	agentIcons                   *agentIconCache
-	loads                        int // icons decoded this frame
 	pal                          *palette
 	errMsg                       string
 	errAt                        time.Time
@@ -76,21 +75,23 @@ type Popup struct {
 	cmdOpen                      proc.Key // the process whose whole command shows
 }
 
-func New() *Popup { return &Popup{icons: map[string]*ui.Bitmap{}, agentIcons: newAgentIconCache()} }
+func New() *Popup { return &Popup{icons: newIconCache(32), agentIcons: newAgentIconCache()} }
 
 // HasIcon reports whether path's process icon is already cached.
 func (p *Popup) HasIcon(path string) bool {
-	_, ok := p.icons[path]
+	if path == "" || p.icons == nil {
+		return true
+	}
+	_, ok := p.icons.bmps[path]
 	return ok
 }
 
 // InstallIcons merges pre-decoded process icons on the main thread.
 func (p *Popup) InstallIcons(bmps map[string]*ui.Bitmap) {
-	for path, bmp := range bmps {
-		if _, ok := p.icons[path]; !ok {
-			p.icons[path] = bmp
-		}
+	if p.icons == nil {
+		p.icons = newIconCache(32)
 	}
+	p.icons.install(bmps)
 }
 
 // PreloadFonts caches the enumerated font family lists for the settings page.
@@ -162,7 +163,6 @@ func (p *Popup) ResetToSettings() {
 
 func (p *Popup) View(c *ui.Context) {
 	p.pal = p.Look.palette(c)
-	p.loads = 0
 	pal := p.pal
 	c.Root().Background(ui.Transparent)
 
@@ -245,6 +245,9 @@ func (p *Popup) View(c *ui.Context) {
 		})
 		p.settingsColumn(c, ui.Row(c.Key("slideSet")).Absolute().Top(0).Left(0).Right(0).Bottom(0).Translate(dxSet, 0))
 	})
+	if p.icons != nil {
+		p.icons.flush(p.Post)
+	}
 }
 
 // settingsColumn puts the settings page in a column of reading width,
@@ -409,19 +412,10 @@ func (p *Popup) killButton(c *ui.Context, id, label string, act func() error) bo
 
 // icon shows the program's own icon, or a tile with its initial.
 func (p *Popup) icon(c *ui.Context, pr *proc.Process, size float32) {
-	path := pr.Path
-	bmp, ok := p.icons[path]
-	if !ok && path != "" && p.loads < 6 {
-		p.loads++
-		if data, err := mygo.Shell.FileIcon(path, int(size*2)); err == nil {
-			bmp, _ = ui.DecodeBitmap(data)
-		}
-		p.icons[path] = bmp
-		ok = true
-	} else if !ok && path != "" {
-		c.Invalidate() // more next frame
+	if p.icons == nil {
+		p.icons = newIconCache(32)
 	}
-	if bmp != nil {
+	if bmp := p.icons.get(pr.Path); bmp != nil {
 		ui.Image(c, bmp).Size(size, size)
 		return
 	}
@@ -585,7 +579,7 @@ func (p *Popup) procCard(c *ui.Context) {
 			}
 		})
 		if p.sort == 4 && !p.Data.Svc {
-			ui.Text(c, "各程序流量需要 wingo 服務").FontSize(11).TextColor(pal.faint).Padding(4, 6)
+			ui.Text(c, "各程序流量需要 Wren 服務").FontSize(11).TextColor(pal.faint).Padding(4, 6)
 			ui.Spacer(c)
 			return
 		}
