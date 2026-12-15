@@ -10,7 +10,7 @@ import (
 )
 
 func TestLauncherActivateHidesImmediatelyAndDeduplicates(t *testing.T) {
-	l := NewLauncher()
+	l := NewLauncher(LauncherIconSize)
 	var hidden atomic.Bool
 	var hideCount atomic.Int32
 	var openCount atomic.Int32
@@ -67,7 +67,7 @@ func TestLauncherActivateHidesImmediatelyAndDeduplicates(t *testing.T) {
 }
 
 func TestLauncherActivateDangerRequiresConfirm(t *testing.T) {
-	l := NewLauncher()
+	l := NewLauncher(LauncherIconSize)
 	var hidden atomic.Bool
 	opened := make(chan struct{}, 1)
 	l.HideNow = func() { hidden.Store(true) }
@@ -101,7 +101,7 @@ func TestLauncherActivateDangerRequiresConfirm(t *testing.T) {
 
 func TestLauncherMemory(t *testing.T) {
 	t.Setenv("AppData", t.TempDir())
-	l := NewLauncher()
+	l := NewLauncher(LauncherIconSize)
 	l.Memory = launcher.LoadMemory()
 	l.HideNow = func() {}
 	l.files = []everything.Hit{{Path: `C:\a\notes.txt`}, {Path: `C:\b\notes.txt`}}
@@ -157,7 +157,7 @@ func TestGridMove(t *testing.T) {
 }
 
 func TestLauncherContextMenuItemsAndClamp(t *testing.T) {
-	l := NewLauncher()
+	l := NewLauncher(LauncherIconSize)
 	e := entry{
 		id:        "app:test",
 		verb:      "開啟",

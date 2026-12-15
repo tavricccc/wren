@@ -53,11 +53,14 @@ func (a *app) warmLauncher() {
 	}
 	go func() {
 		t0 := time.Now()
-		pathsCh := make(chan []string, 1)
+		var paths []string
+		var px int
+		ready := make(chan struct{})
 		mygo.RunOnMain(func() {
-			pathsCh <- a.lau.AllIconPaths()
+			paths, px = a.lau.AllIconPaths(), a.lau.IconPx()
+			close(ready)
 		})
-		paths := <-pathsCh
+		<-ready
 		if len(paths) == 0 {
 			return
 		}
@@ -70,7 +73,7 @@ func (a *app) warmLauncher() {
 				return
 			}
 			end := min(i+batchSize, len(paths))
-			bmps := popup.LoadFileIcons(paths[i:end], 80)
+			bmps := popup.LoadFileIcons(paths[i:end], px)
 			ack := make(chan struct{}, 1)
 			mygo.RunOnMain(func() {
 				a.lau.InstallIcons(bmps)
@@ -81,6 +84,7 @@ func (a *app) warmLauncher() {
 			})
 			<-ack
 		}
+		mygo.RunOnMain(a.trimSoon)
 
 		if os.Getenv("WINGO_DEBUG") != "" {
 			log.Printf("warmup: launcher (%d icons) in %v", len(paths), time.Since(t0).Round(time.Millisecond))

@@ -46,6 +46,7 @@ type app struct {
 	pmo, lmo  *motion // the popup's and the launcher's comings and goings
 	tmo       *motion // the tray menu's comings and goings
 	warm      warmupState
+	trim      *time.Timer // gives unused memory back, see trimSoon
 }
 
 func (a *app) showPopup() {
@@ -261,6 +262,7 @@ func (a *app) ready() {
 	a.makeTrayMenu()
 	a.pmo = newMotion(a.panel, &a.pop.Look, popup.PopupShell, popup.FullWidth)
 	a.tmo = newMotion(a.trayWin, &a.trayMenu.Look, popup.TrayMenuShell, popup.TrayMenuWidth)
+	a.pmo.onHidden, a.tmo.onHidden = a.trimSoon, a.trimSoon
 
 	// Start Syrtis usage engine background service (env vars applied before first FFI call).
 	a.usageSvc = usage.NewService(a.dataConfig(), func(snap *usage.Snapshot) {

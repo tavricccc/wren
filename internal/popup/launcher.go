@@ -131,7 +131,21 @@ func (m *ctxMenu) height() float32 {
 	return h
 }
 
-func NewLauncher() *Launcher { return &Launcher{icons: newIconCache(80)} }
+// LauncherIconSize is the largest an icon shows in the launcher, in DIPs.
+const LauncherIconSize = 40
+
+// NewLauncher makes a launcher whose icons load at iconPx pixels.
+func NewLauncher(iconPx int) *Launcher { return &Launcher{icons: newIconCache(iconPx)} }
+
+// IconPx is the size in pixels the icons load at.
+func (l *Launcher) IconPx() int { return l.icons.px }
+
+// SetIconPx has the icons load again at px pixels, as they show.
+func (l *Launcher) SetIconPx(px int) {
+	if px != l.icons.px {
+		l.icons = newIconCache(px)
+	}
+}
 
 // Reset clears the query as the window opens.
 func (l *Launcher) Reset() {
@@ -712,7 +726,7 @@ func (l *Launcher) grid(c *ui.Context, key string, from, to int) {
 					tile.Background(pal.row)
 				}
 				tile.Children(func() {
-					l.icon(c, e, 40)
+					l.icon(c, e, LauncherIconSize)
 					t := ui.Text(c, e.title).FontSize(11.5).MaxLines(2).TextAlign(ui.Center)
 					if i != l.sel {
 						t.TextColor(pal.muted)
@@ -963,9 +977,6 @@ func (l *Launcher) HasIcon(path string) bool {
 
 // InstallIcons merges pre-decoded launcher icons on the main thread.
 func (l *Launcher) InstallIcons(bmps map[string]*ui.Bitmap) {
-	if l.icons == nil {
-		l.icons = newIconCache(80)
-	}
 	l.icons.install(bmps)
 }
 

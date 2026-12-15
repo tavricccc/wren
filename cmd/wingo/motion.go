@@ -20,6 +20,8 @@ type motion struct {
 	shell  popup.Shell
 	onShow func()
 	onHide func()
+	// onHidden runs once the window is gone, after its exit.
+	onHidden func()
 
 	shown           bool
 	baseX, baseY    int
@@ -105,11 +107,19 @@ func (m *motion) hideNow() {
 	m.opacity = 0
 	m.offset = m.slideDY * 0.7
 	m.look.Dim = 1
-	if m.win.IsVisible() {
-		m.win.Hide()
-	}
+	m.hideWindow()
 	if wasShown && m.onHide != nil {
 		m.onHide()
+	}
+}
+
+func (m *motion) hideWindow() {
+	if !m.win.IsVisible() {
+		return
+	}
+	m.win.Hide()
+	if m.onHidden != nil {
+		m.onHidden()
 	}
 }
 
@@ -175,8 +185,8 @@ func (m *motion) step() bool {
 	m.opacity = m.from[1] + (toOpacity-m.from[1])*b
 	m.apply()
 	fading := t < dur
-	if !fading && !m.shown && m.win.IsVisible() {
-		m.win.Hide()
+	if !fading && !m.shown {
+		m.hideWindow()
 	}
 	if m.resizing {
 		m.stepResize()

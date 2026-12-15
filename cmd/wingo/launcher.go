@@ -24,6 +24,7 @@ func (a *app) setLauncher() {
 	if !a.prefs.NoLauncher && a.lau == nil {
 		a.makeLauncher()
 		a.lmo = newMotion(a.lwin, &a.lau.Look, popup.LauncherShell, popup.LauncherWidth)
+		a.lmo.onHidden = a.trimSoon
 	}
 	if a.prefs.NoLauncher {
 		a.lmo.hideNow()
@@ -37,7 +38,7 @@ func (a *app) setLauncher() {
 func (a *app) makeLauncher() {
 	a.usage = launcher.LoadUsage()
 	a.index = launcher.NewIndex(a.usage)
-	a.lau = popup.NewLauncher()
+	a.lau = popup.NewLauncher(launcherIconPx())
 	a.lau.Index, a.lau.Usage, a.lau.Accent = a.index, a.usage, a.pop.Accent
 	a.lau.Memory = launcher.LoadMemory()
 	a.lau.Data = func() *monitor.Data { return a.data }
@@ -69,6 +70,7 @@ func (a *app) makeLauncher() {
 		}
 	})
 	a.lwin.OnBlur(func() { a.lmo.hide() })
+	mygo.Screen.OnDisplaysChanged(func() { a.lau.SetIconPx(launcherIconPx()) })
 	go a.reindex()
 }
 
