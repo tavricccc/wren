@@ -35,6 +35,9 @@ type Snapshot struct {
 	ReportsAt       time.Time
 	QuotaAt         time.Time
 	RateAt          time.Time
+	Devices         []Device // other devices paired with this PC
+	DevicesErr      string   // why they cannot be read, for RemoteErrText
+	Pair            PairState
 }
 
 // Service runs all blocking tb_core_ffi calls on background goroutines and
@@ -57,6 +60,13 @@ type Service struct {
 	wantReports bool
 	wantConfig  bool
 	started     bool
+
+	deviceWake  chan struct{}
+	wantDevices bool                 // read the devices again soon
+	devicesOpen bool                 // the engine's device store is open; deviceLoop only
+	deviceTried map[string]time.Time // when each was last read; deviceLoop only
+	pairInvite  string               // secret, kept until it is claimed
+	pairGen     int                  // counts pairing attempts
 }
 
 // NewService creates a usage polling service. Call ApplyEnv before Start.
@@ -67,6 +77,9 @@ func NewService(cfg DataConfig, onChange func(*Snapshot)) *Service {
 		onChange: onChange,
 		stop:     make(chan struct{}),
 		wake:     make(chan struct{}, 1),
+
+		deviceWake:  make(chan struct{}, 1),
+		deviceTried: map[string]time.Time{},
 		snap: Snapshot{
 			Available:    Available(),
 			Loading:      true,
@@ -229,6 +242,7 @@ func (s *Service) loop() {
 	// Push initial roots, then kick off quota fetch in parallel with local reports
 	// so OAuth quota cards arrive as quickly as possible.
 	s.applyPendingConfig()
+	go s.deviceLoop() // after the roots, which the device store opens with
 	select {
 	case quotaWake <- struct{}{}:
 	default:
@@ -261,7 +275,9 @@ func (s *Service) loop() {
 			doQ := s.wantQuota
 			vis := s.visible
 			s.wantRefresh, s.wantReports, s.wantQuota = false, false, false
+			s.wantDevices = s.wantDevices || doRef
 			s.mu.Unlock()
+			s.signalDevices()
 
 			if vis || doRef {
 				s.fetchRate()

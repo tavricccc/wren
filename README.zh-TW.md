@@ -44,6 +44,7 @@ Wren 是用 Go 和 [mygo](https://mygo.run) 寫的原生程式：安裝檔只有
 
 - **方案額度**：支援 Claude、ChatGPT、Antigravity 等，顯示還剩多少、何時重置、撐不撐得到那時候。
 - **Token、請求數和費用**：可看今天、7 天或 30 天，依模型、供應商或 agent 分類。
+- **其他裝置**：連結用 [Syrtis](https://github.com/Nanako0129/Syrtis-Windows) 分享用量的 PC 或 Mac，可以和本機合併看，也可以單獨看。
 
 <p align="center">
   <img src="docs/usage.png" alt="Wren 的用量分析：7 天的 token、請求數、費用和快取命中率、即時速率，以及依模型分色的堆疊圖" width="760">
@@ -67,7 +68,7 @@ Wren 是用 Go 和 [mygo](https://mygo.run) 寫的原生程式：安裝檔只有
 
 ## 你的資料
 
-Wren 不需要帳號，也不蒐集使用資料。Token 用量來自 agent 原本就存在你電腦裡的紀錄；查詢方案額度時，會用這些 agent 已儲存的登入資訊詢問各家供應商。只有你選擇網路搜尋時，才會在瀏覽器開啟。
+Wren 不需要帳號，也不蒐集使用資料。Token 用量來自 agent 原本就存在你電腦裡的紀錄；查詢方案額度時，會用這些 agent 已儲存的登入資訊詢問各家供應商。如果你連結了其他裝置，會直接向它們讀取用量總計。只有你選擇網路搜尋時，才會在瀏覽器開啟。
 
 ## 運作方式
 

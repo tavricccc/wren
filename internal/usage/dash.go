@@ -67,7 +67,7 @@ func (c *DashCell) add(m WindowMessage) {
 	if isFinite(m.Cost) && m.Cost > 0 {
 		c.Cost += m.Cost
 	}
-	c.Requests++
+	c.Requests += m.Requests()
 }
 
 // DashSeries is one model, provider or agent over the period.
@@ -88,7 +88,11 @@ func (s *DashSeries) add(m WindowMessage) {
 	s.CacheRead = satAdd(s.CacheRead, m.CacheRead)
 	s.CacheWrite = satAdd(s.CacheWrite, m.CacheWrite)
 	s.Reasoning = satAdd(s.Reasoning, m.Reasoning)
-	if (!isFinite(m.Cost) || m.Cost <= 0) && m.Tokens() > 0 {
+	if m.Rollup {
+		if m.Unpriced && m.Tokens() > 0 {
+			s.Unpriced += m.Count
+		}
+	} else if (!isFinite(m.Cost) || m.Cost <= 0) && m.Tokens() > 0 {
 		s.Unpriced++
 	}
 }
@@ -131,6 +135,8 @@ type Dash struct {
 	Models   int      // models with usage
 	Clients  []string // the agents' tabs in the period, whatever the filter
 	Live     DashLive
+
+	Estimated bool // some buckets' split into series is a fit, see remoteMessages
 }
 
 // DashQuery asks for a dashboard.
@@ -231,6 +237,9 @@ func BuildDash(msgs, live []WindowMessage, q DashQuery) Dash {
 		if m.IsTurnStart {
 			d.Turns++
 		}
+		d.Turns += m.Turns
+		// a day's bucket holds whole days, whose split is exact
+		d.Estimated = d.Estimated || m.Estimated && q.Range != Range30d
 		agents[tab] = true
 		models[GroupModelID(m.ModelID)] = true
 		hits = append(hits, hit{i, b, m})
@@ -287,7 +296,7 @@ func buildLive(msgs []WindowMessage, client string, now time.Time) DashLive {
 	active := map[string]bool{}
 	for _, m := range msgs {
 		age := time.Duration(nowMs-m.Timestamp) * time.Millisecond
-		if age < 0 || age >= slots*slot {
+		if m.Rollup || age < 0 || age >= slots*slot {
 			continue
 		}
 		tab := FoldToTab(m.Client)

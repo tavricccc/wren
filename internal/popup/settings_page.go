@@ -32,6 +32,12 @@ type SettingsHost struct {
 	PickFolder        func(title, initial string, done func(path string))
 	ApplyAgentData    func()
 	ValidateClaudeDir func(candidate string, existing []string, done func(reason string))
+
+	// Linking other devices; the progress comes back in the usage snapshot.
+	PairOpen     func(invite string)
+	PairConfirm  func()
+	PairCancel   func()
+	RemoveDevice func(key string)
 }
 
 type settingsState struct {
@@ -49,6 +55,9 @@ type settingsState struct {
 	claudeDraft      string
 	claudeErr        string
 	claudeValidating bool
+
+	invite       string // of a device to link
+	deviceRemove string // the device whose removal is to be confirmed
 
 	statusMsg string
 	statusAt  time.Time
@@ -345,6 +354,8 @@ func (p *Popup) settingsPage(c *ui.Context) {
 			})
 			ui.Text(c, "Antigravity 預設只用 agy CLI 查詢；另外兩條路線使用內部介面，Google 條款寫明可能導致帳號停權。").FontSize(11).TextColor(pal.muted)
 		})
+
+		p.devicesSection(c)
 
 		// Card 4: Extra scan directories (TOKSCALE_EXTRA_DIRS)
 		p.settingsSection(c, "額外掃描目錄", func() {
