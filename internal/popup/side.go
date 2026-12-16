@@ -13,14 +13,16 @@ import (
 	"wingo/internal/proc"
 )
 
-// agentGroup is one agent's processes that pass the filter.
+// agentGroup is one agent's processes that pass the filter; none when it is
+// idle.
 type agentGroup struct {
 	g    *proc.Group
 	id   string
 	rows []*proc.Process
 }
 
-// agentGroups are the groups with at least one process passing the filter.
+// agentGroups are the groups with a process passing the filter: one the
+// agent started, or its own when it started none.
 func (p *Popup) agentGroups() []agentGroup {
 	var out []agentGroup
 	for _, g := range p.Data.Procs.Groups {
@@ -30,7 +32,7 @@ func (p *Popup) agentGroups() []agentGroup {
 				rows = append(rows, pr)
 			}
 		}
-		if len(rows) == 0 {
+		if len(rows) == 0 && (len(g.Procs) > 0 || !slices.ContainsFunc(g.Self, p.match)) {
 			continue
 		}
 		id := "g" + g.Label()
@@ -74,7 +76,7 @@ func (p *Popup) agentStrip(c *ui.Context, gs []agentGroup) {
 	var ports []uint16
 	var top, topMem *proc.Process
 	for _, ag := range gs {
-		if ag.g.Agent != nil {
+		if ag.g.Agent != nil && !slices.Contains(names, ag.g.Agent.Label) {
 			names = append(names, ag.g.Agent.Label)
 		}
 		for _, pr := range ag.rows {
@@ -95,7 +97,6 @@ func (p *Popup) agentStrip(c *ui.Context, gs []agentGroup) {
 		}
 	}
 	slices.Sort(ports)
-	names = slices.Compact(names)
 
 	cell := func(key, name string, body func()) {
 		ui.Column(c.Key(key)).Grow(1).Basis(0).MinWidth(0).Gap(5).Padding(14, 18, 16).Children(func() {
@@ -225,7 +226,7 @@ func (p *Popup) agents(c *ui.Context, gs []agentGroup) {
 	pal := p.pal
 	if len(gs) == 0 {
 		p.card(c, 1).Center().Children(func() {
-			ui.Text(c, "沒有 agent 啟動的程序").FontSize(12.5).TextColor(pal.muted)
+			ui.Text(c, "沒有執行中的 agent").FontSize(12.5).TextColor(pal.muted)
 		})
 		return
 	}
@@ -237,8 +238,13 @@ func (p *Popup) agents(c *ui.Context, gs []agentGroup) {
 				box.Background(ui.Transparent).Border(1, pal.faint).BorderStyle(ui.BorderDashed)
 			}
 			box.Children(func() {
+				idle := len(rows) == 0
+				load := rows
+				if idle { // nothing started: the agent's own load
+					load = g.Self
+				}
 				var cpu, mem float64
-				for _, pr := range rows {
+				for _, pr := range load {
 					cpu += pr.CPU
 					mem += float64(pr.Mem)
 				}
@@ -261,6 +267,9 @@ func (p *Popup) agents(c *ui.Context, gs []agentGroup) {
 					ui.Spacer(c)
 					ui.Text(c, fmt.Sprintf("%d 個 · %s 核 · %s", len(rows), cores(cpu), bytesShort(mem))).
 						FontFeatures("tnum").FontSize(11.5).TextColor(pal.muted).SingleLine()
+					if idle {
+						return
+					}
 					p.killButton(c, "kg"+gid, "全部結束", func() error {
 						var errs []string
 						for i := len(rows) - 1; i >= 0; i-- {

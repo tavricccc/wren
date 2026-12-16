@@ -72,6 +72,23 @@ func TestGroupPi(t *testing.T) {
 	}
 }
 
+func TestGroupIdle(t *testing.T) {
+	list := []*Process{
+		mk(1, 0, 1, "T3 Code.exe", ""), // only hosts codex: not listed
+		mk(2, 1, 2, "codex.exe", ""),
+		mk(3, 0, 3, "pi.exe", "pi.exe"),
+		mk(4, 3, 4, "node.exe", `node C:\u\node_modules\@earendil-works\pi-coding-agent\dist\bundle\cli.js`),
+	}
+	link(list)
+	gs := GroupAgents(list, "")
+	if len(gs) != 2 || gs[0].Label() != "codex · t3" || gs[1].Label() != "pi" {
+		t.Fatalf("groups %v", gs)
+	}
+	if g := gs[1]; len(g.Procs) != 0 || len(g.Self) != 2 {
+		t.Fatalf("pi: procs %v self %v", g.Procs, g.Self)
+	}
+}
+
 func TestGroupAgents(t *testing.T) {
 	list := []*Process{
 		mk(1, 0, 1, "T3 Code (Beta).exe", ""),

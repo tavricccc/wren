@@ -1,6 +1,7 @@
 package proc
 
 import (
+	"slices"
 	"sort"
 	"strings"
 )
@@ -54,6 +55,7 @@ type Group struct {
 	Root   *Process
 	Host   *Agent // outer agent the root runs inside (claude · t3), may be nil
 	Procs  []*Process
+	Self   []*Process // the agent's own processes, root first
 	Orphan bool
 }
 
@@ -85,9 +87,12 @@ var orphanKinds = map[string]bool{
 // process. Agent processes themselves are the group roots, not members;
 // helpers sharing the agent's exe (Electron renderers…) are hidden, unless
 // that exe is an interpreter: a node agent's node children are its work.
+// An agent that started nothing is still a group, with no members, unless
+// it hosts another agent: that one's group names it.
 // Orphaned dev tools of the current user form a final group.
 func GroupAgents(all []*Process, user string) []*Group {
 	var groups []*Group
+	hosts := map[*Process]bool{}
 	for _, p := range all {
 		a := AgentOf(p)
 		if a == nil {
@@ -97,10 +102,11 @@ func GroupAgents(all []*Process, user string) []*Group {
 		if par := p.Parent; par != nil && AgentOf(par) == a {
 			continue
 		}
-		g := &Group{Agent: a, Root: p}
+		g := &Group{Agent: a, Root: p, Self: []*Process{p}}
 		for q := p.Parent; q != nil; q = q.Parent {
 			if h := AgentOf(q); h != nil && h != a {
 				g.Host = h
+				hosts[q] = true
 			}
 		}
 		shared := interpreters[strings.ToLower(p.Name)]
@@ -111,17 +117,20 @@ func GroupAgents(all []*Process, user string) []*Group {
 				if ka != nil && ka != a {
 					continue // another agent: its own group
 				}
-				if ka == nil && !noise[strings.ToLower(k.Name)] && (shared || !strings.EqualFold(k.Name, p.Name)) {
+				if ka == a {
+					g.Self = append(g.Self, k)
+				} else if !noise[strings.ToLower(k.Name)] && (shared || !strings.EqualFold(k.Name, p.Name)) {
 					g.Procs = append(g.Procs, k)
 				}
 				walk(k)
 			}
 		}
 		walk(p)
-		if len(g.Procs) > 0 {
-			groups = append(groups, g)
-		}
+		groups = append(groups, g)
 	}
+	groups = slices.DeleteFunc(groups, func(g *Group) bool {
+		return len(g.Procs) == 0 && slices.ContainsFunc(g.Self, func(p *Process) bool { return hosts[p] })
+	})
 	sort.SliceStable(groups, func(i, j int) bool { return groups[i].Root.Created < groups[j].Root.Created })
 
 	orph := &Group{Orphan: true}
