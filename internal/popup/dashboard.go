@@ -22,6 +22,7 @@ type Dashboard struct {
 
 	rng, dim, metric, mode int
 	client                 string
+	device                 string // "" for all, thisPC, or a paired device's key
 	hovSeries              string // the legend row under the pointer
 	icons                  *agentIconCache
 	pal                    *palette
@@ -33,7 +34,7 @@ type Dashboard struct {
 type dashCacheKey struct {
 	snap             *usage.Snapshot
 	rng, dim, metric int
-	client           string
+	client, device   string
 	at               int64 // the time, in 10 s steps
 	valid            bool
 }
@@ -59,11 +60,11 @@ func (d *Dashboard) Reset() { d.hovSeries = "" }
 // data is the dashboard of the snapshot, rebuilt as the snapshot, the
 // choices or the time (in 10 s steps) change.
 func (d *Dashboard) data(now time.Time) *usage.Dash {
-	k := dashCacheKey{snap: d.Usage, rng: d.rng, dim: d.dim, metric: d.metric, client: d.client, at: now.Unix() / 10, valid: true}
+	k := dashCacheKey{snap: d.Usage, rng: d.rng, dim: d.dim, metric: d.metric, client: d.client, device: d.device, at: now.Unix() / 10, valid: true}
 	if k != d.builtKey {
 		var msgs, live []usage.WindowMessage
 		if d.Usage != nil {
-			msgs, live = d.Usage.Messages, d.Usage.Live
+			msgs, live = deviceMessages(d.Usage, d.device), d.Usage.Live
 		}
 		d.built = usage.BuildDash(msgs, live, usage.DashQuery{
 			Range: usage.DashRange(d.rng), Dim: usage.DashDim(d.dim), Metric: usage.DashMetric(d.metric),
@@ -80,6 +81,9 @@ func (d *Dashboard) Body(c *ui.Context, pal *palette) {
 	now := time.Now()
 	snap := d.Usage
 	ready := snap != nil && !snap.MessagesAt.IsZero()
+	if d.device != "" && snap != nil && !slices.Contains(deviceKeys(snap.Devices), d.device) {
+		d.device = "" // it was unlinked
+	}
 	dash := d.data(now)
 	if d.client != "" && ready && !slices.Contains(dash.Clients, d.client) {
 		d.client = ""
@@ -92,6 +96,7 @@ func (d *Dashboard) Body(c *ui.Context, pal *palette) {
 	case !ready:
 		d.notice(c, "正在讀取 Agent 紀錄…")
 	default:
+		d.deviceProblems(c)
 		d.tiles(c, dash)
 		d.chartCard(c, dash)
 	}
@@ -111,6 +116,7 @@ func (d *Dashboard) header(c *ui.Context, dash *usage.Dash, now time.Time) {
 			d.clientPills(c, dash.Clients)
 		}
 		ui.Text(c, periodCaption(dash, now)).FontSize(12.5).TextColor(pal.faint).FontFeatures("tnum").SingleLine().Grow(1).Basis(0).MinWidth(0)
+		d.devicePicker(c)
 		if d.seg(c, "range", []string{"今天", "7 天", "30 天"}, &d.rng) && d.OnRangeChange != nil {
 			d.OnRangeChange(d.rng)
 		}
@@ -227,7 +233,8 @@ func (d *Dashboard) tiles(c *ui.Context, dash *usage.Dash) {
 		divider()
 		tile("cost", "費用", func() {
 			v := usage.FormatUSD(t.Cost)
-			if t.Unpriced > 0 {
+			partial := d.costIncomplete()
+			if t.Unpriced > 0 || partial {
 				v += "+"
 			}
 			d.bigValue(c, v, "", pal.ok)
@@ -236,6 +243,8 @@ func (d *Dashboard) tiles(c *ui.Context, dash *usage.Dash) {
 			}
 			if t.Unpriced > 0 {
 				sub(formatCount(t.Unpriced)+" 則未計價", pal.warn)
+			} else if partial {
+				sub("其他裝置的價格不完整", pal.warn)
 			}
 		})
 		divider()
@@ -279,7 +288,11 @@ func (d *Dashboard) liveTile(c *ui.Context, l usage.DashLive) {
 				dot = p.ok
 			}
 			ui.Box(c).Size(8, 8).Radius(4).Background(dot)
-			ui.Text(c, "即時").FontSize(13).TextColor(p.muted).SingleLine()
+			title := "即時"
+			if d.Usage != nil && len(d.Usage.Devices) > 0 {
+				title = "即時 · 這台電腦"
+			}
+			ui.Text(c, title).FontSize(13).TextColor(p.muted).SingleLine()
 			ui.Spacer(c)
 			ui.Text(c, "近 10 分鐘 "+usage.FormatTokens(l.Last10)).FontSize(12).TextColor(p.muted).FontFeatures("tnum").SingleLine()
 		})
@@ -342,6 +355,10 @@ func (d *Dashboard) chartCard(c *ui.Context, dash *usage.Dash) {
 			d.seg(c, "metric", []string{"Token", "費用", "請求"}, &d.metric)
 			d.iconSeg(c, "mode", []*ui.SVG{svgBars, svgLine}, []string{"長條圖", "折線圖"}, &d.mode)
 			ui.Spacer(c)
+			if dash.Estimated {
+				ui.Text(c, "分時拆分含估算").FontSize(12).TextColor(pal.faint).SingleLine().
+					Tooltip("其他裝置只提供每小時總量，同一小時內各項目的占比是推估值；期間總計不受影響")
+			}
 			ui.Text(c, "拆分維度").FontSize(13).TextColor(pal.muted).SingleLine()
 			d.seg(c, "dim", dimLabels, &d.dim)
 		})

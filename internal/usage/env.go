@@ -48,6 +48,7 @@ type DataConfig struct {
 	AntigravityRemote bool              `json:"antigravityRemote,omitempty"` // Tier 2: OAuth routes
 	AntigravityIDE    bool              `json:"antigravityIDE,omitempty"`    // Tier 1: running IDE RPC
 	CursorQuota       bool              `json:"cursorQuota,omitempty"`       // Cursor quota provider
+	Devices           bool              `json:"devices,omitempty"`           // read paired devices' usage
 }
 
 // DefaultAgentDir returns the detected default path for spec.

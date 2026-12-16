@@ -22,6 +22,7 @@ func (a *app) dataConfig() usage.DataConfig {
 		AntigravityRemote: a.prefs.AntigravityRemote,
 		AntigravityIDE:    a.prefs.AntigravityIDE,
 		CursorQuota:       a.prefs.CursorQuota,
+		Devices:           a.prefs.Devices,
 	}
 }
 
@@ -112,6 +113,10 @@ func (a *app) makeSettingsHost() *popup.SettingsHost {
 				a.usageSvc.UpdateConfig(a.dataConfig())
 			}
 		},
+		PairOpen:     func(invite string) { a.usageSvc.PairOpen(invite) },
+		PairConfirm:  func() { a.usageSvc.PairConfirm() },
+		PairCancel:   func() { a.usageSvc.PairCancel() },
+		RemoveDevice: func(key string) { a.usageSvc.RemoveDevice(key) },
 		ValidateClaudeDir: func(candidate string, existing []string, done func(reason string)) {
 			go func() {
 				reason, err := usage.ValidateClaudeConfigDir(candidate, existing)

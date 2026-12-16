@@ -54,6 +54,8 @@ type Settings struct {
 	AntigravityIDE bool `json:"antigravityIDE,omitempty"`
 	// CursorQuota shows Cursor plan usage read from the Cursor app's login.
 	CursorQuota bool `json:"cursorQuota,omitempty"`
+	// Devices reads the usage of other devices paired with this PC.
+	Devices bool `json:"devices,omitempty"`
 	// DashRange remembers the last selected period in usage analytics (0=today, 1=7d, 2=30d).
 	DashRange int `json:"dashRange,omitempty"`
 }
