@@ -44,7 +44,7 @@ Wren then lives in the tray. **You need** 64-bit Windows 11, 22H2 or newer. The 
 
 - **Plan limits** for Claude, ChatGPT, Antigravity and more: what's left, when it resets, and whether it will last.
 - **Tokens, requests and cost** for today, 7 days or 30 days, by model, provider or agent.
-- **Other devices**: link a PC or Mac that shares its usage from [Syrtis](https://github.com/Nanako0129/Syrtis-Windows), and see it with this PC's or on its own.
+- **Other devices**: link your other PCs with Wren, or a PC or Mac with [Syrtis](https://github.com/Nanako0129/Syrtis-Windows), and see their usage with this PC's or on its own.
 
 <p align="center">
   <img src="docs/usage.png" alt="Wren's usage view: tokens, requests, cost and cache hit rate for 7 days, the live rate, and a stacked chart split by model" width="760">

@@ -56,6 +56,8 @@ type Settings struct {
 	CursorQuota bool `json:"cursorQuota,omitempty"`
 	// Devices reads the usage of other devices paired with this PC.
 	Devices bool `json:"devices,omitempty"`
+	// Share lets paired devices read this PC's usage.
+	Share bool `json:"share,omitempty"`
 	// DashRange remembers the last selected period in usage analytics (0=today, 1=7d, 2=30d).
 	DashRange int `json:"dashRange,omitempty"`
 }

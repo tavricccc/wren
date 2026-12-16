@@ -38,6 +38,7 @@ type Snapshot struct {
 	Devices         []Device // other devices paired with this PC
 	DevicesErr      string   // why they cannot be read, for RemoteErrText
 	Pair            PairState
+	Share           Share // sharing this PC's usage
 }
 
 // Service runs all blocking tb_core_ffi calls on background goroutines and
@@ -63,7 +64,8 @@ type Service struct {
 
 	deviceWake  chan struct{}
 	wantDevices bool                 // read the devices again soon
-	devicesOpen bool                 // the engine's device store is open; deviceLoop only
+	storeMu     sync.Mutex           // held to open, close or change the engine's device store
+	devicesOpen bool                 // it is open; under storeMu
 	deviceTried map[string]time.Time // when each was last read; deviceLoop only
 	pairInvite  string               // secret, kept until it is claimed
 	pairGen     int                  // counts pairing attempts

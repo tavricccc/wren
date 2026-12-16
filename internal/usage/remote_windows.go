@@ -10,9 +10,8 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// The receiving half of the engine's device sharing: pairing with another
-// device that shares its usage, and reading that usage. Wren does not share
-// this PC's; that is done in Syrtis. The engine keeps one store per user, so
+// The engine's device sharing: letting other devices read this PC's usage,
+// and pairing with those that share theirs. The engine keeps one store per user, so
 // the paired devices are the same in Syrtis and Wren, and only one of them
 // can have it open ("busy"). Every call blocks: keep them off the UI thread.
 
@@ -50,10 +49,7 @@ func RemotePeers() ([]RemotePeer, error) {
 
 // RemotePeerRemove forgets a device and the usage kept from it.
 func RemotePeerRemove(key string) error {
-	b, p := cstrNonNull(key)
-	_, err := remoteCall[json.RawMessage]("tb_remote_peer_remove", p)
-	runtime.KeepAlive(b)
-	return err
+	return remoteID("tb_remote_peer_remove", key)
 }
 
 // PairDestination reads where an invitation leads, without connecting.
@@ -80,6 +76,75 @@ func PairPoll(handle int64) (string, error) {
 		ProducerStatic string `json:"producerStatic"`
 	}]("tb_remote_pair_poll", uintptr(handle))
 	return r.ProducerStatic, err
+}
+
+// RemoteStatus tells how sharing this PC's usage stands.
+func RemoteStatus() (ShareStatus, error) { return remoteCall[ShareStatus]("tb_remote_status") }
+
+// RemoteSetSharing turns sharing on, or off, which ends every access.
+func RemoteSetSharing(on bool) error {
+	v := uintptr(0)
+	if on {
+		v = 1
+	}
+	_, err := remoteCall[json.RawMessage]("tb_remote_sharing_set", v)
+	return err
+}
+
+// RemoteListen sets the address other devices connect to, and the name they see.
+func RemoteListen(host string, port int, name string) (ShareStatus, error) {
+	hb, hp := cstrNonNull(host)
+	nb, np := cstr(name)
+	st, err := remoteCall[ShareStatus]("tb_remote_listen_configure", hp, uintptr(port), np)
+	runtime.KeepAlive(hb)
+	runtime.KeepAlive(nb)
+	return st, err
+}
+
+// RemoteApproveScope allows sharing what the engine scans at present.
+func RemoteApproveScope() error {
+	d, err := remoteCall[struct {
+		Digest string `json:"ownerInputsSha256"`
+	}]("tb_remote_scope_disclosure")
+	if err != nil {
+		return err
+	}
+	return remoteID("tb_remote_scope_approve", d.Digest)
+}
+
+// RemoteCreateInvite makes an invitation for one device.
+func RemoteCreateInvite(seconds int64) (ShareInvite, error) {
+	return remoteCall[ShareInvite]("tb_remote_offer_create", uintptr(seconds))
+}
+
+// RemoteCancelInvite takes an invitation back.
+func RemoteCancelInvite(id string) error { return remoteID("tb_remote_offer_cancel", id) }
+
+// RemoteRequests lists the devices waiting for approval.
+func RemoteRequests() ([]ShareRequest, error) {
+	return remoteCall[[]ShareRequest]("tb_remote_pending_list")
+}
+
+// RemoteAnswer approves or refuses a request.
+func RemoteAnswer(id string, approve bool) error {
+	if approve {
+		return remoteID("tb_remote_approve", id, 1) // the code's generation, always the first
+	}
+	return remoteID("tb_remote_reject", id, 1)
+}
+
+// RemoteGrants lists the devices given access, past ones too.
+func RemoteGrants() ([]ShareGrant, error) { return remoteCall[[]ShareGrant]("tb_remote_grants") }
+
+// RemoteRevoke ends a device's access.
+func RemoteRevoke(id string) error { return remoteID("tb_remote_revoke", id) }
+
+// remoteID calls an export that takes an id and answers nothing.
+func remoteID(name, id string, more ...uintptr) error {
+	b, p := cstrNonNull(id)
+	_, err := remoteCall[json.RawMessage](name, append([]uintptr{p}, more...)...)
+	runtime.KeepAlive(b)
+	return err
 }
 
 // remoteGraph reads one device's usage by day, for its last 370 days.

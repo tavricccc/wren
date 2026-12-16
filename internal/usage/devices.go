@@ -49,8 +49,8 @@ func (s *Service) signalDevices() {
 	}
 }
 
-// deviceLoop opens the device store while devices are on and reads the
-// devices' usage while the dashboard shows it.
+// deviceLoop opens the device store while this PC shares its usage or reads
+// others', and reads theirs while the dashboard shows it.
 func (s *Service) deviceLoop() {
 	tick := time.NewTicker(time.Minute) // also retries a store that is busy
 	defer tick.Stop()
@@ -67,25 +67,39 @@ func (s *Service) deviceLoop() {
 
 func (s *Service) syncDevices() {
 	s.mu.Lock()
-	on, dash, force := s.cfg.Devices, s.dash, s.wantDevices
+	receive, share, dash, force := s.cfg.Devices, s.cfg.Share, s.dash, s.wantDevices
 	s.wantDevices = false
 	prev := s.snap.Devices
 	s.mu.Unlock()
 
-	if !on {
-		if s.devicesOpen {
+	s.storeMu.Lock()
+	if !receive && !share {
+		wasOpen := s.devicesOpen
+		if wasOpen {
 			if err := RemoteStop(); err != nil {
 				log.Printf("usage: close devices: %v", err)
 			}
 			s.devicesOpen = false
+		}
+		s.storeMu.Unlock()
+		if wasOpen {
 			clear(s.deviceTried)
 			s.setDevices(nil, "")
+			s.readShare()
 		}
 		return
 	}
 	s.devicesOpen = true // so turning it off closes what a failed start left
-	if err := RemoteStart(); err != nil {
+	err := RemoteStart()
+	s.storeMu.Unlock()
+	if err != nil {
 		s.setDevices(prev, err.Error())
+		return
+	}
+	s.readShare()
+	if !receive {
+		clear(s.deviceTried)
+		s.setDevices(nil, "")
 		return
 	}
 	peers, err := RemotePeers()
