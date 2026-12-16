@@ -19,6 +19,7 @@ var Agents = []Agent{
 	{ID: "claude", Label: "claude", Color: 0xd97757, exes: []string{"claude.exe"}, cmd: []string{"@anthropic-ai/claude-code", "claude-agent-sdk"}},
 	{ID: "codex", Label: "codex", Color: 0x7fd1a8, exes: []string{"codex.exe"}, cmd: []string{"@openai/codex"}},
 	{ID: "opencode", Label: "opencode", Color: 0xb69cff, exes: []string{"opencode.exe"}, cmd: []string{"opencode-ai", "/opencode/"}},
+	{ID: "pi", Label: "pi", Color: 0xf472b6, exes: []string{"pi.exe"}, cmd: []string{"@earendil-works/pi-coding-agent/", "@mariozechner/pi-coding-agent/"}},
 	{ID: "agy", Label: "agy", Color: 0x5aa9ff, exes: []string{"agy.exe", "antigravity.exe"}},
 	{ID: "orca", Label: "orca", Color: 0xffd166, exes: []string{"orca.exe"}},
 	{ID: "t3", Label: "t3", Color: 0x3fb6b0, exes: []string{"t3 code", "t3code.exe", "t3.exe"}, cmd: []string{"t3-code", "t3code"}},
@@ -82,7 +83,8 @@ var orphanKinds = map[string]bool{
 
 // GroupAgents groups each agent's descendants under the nearest agent
 // process. Agent processes themselves are the group roots, not members;
-// helpers sharing the agent's exe (Electron renderers…) are hidden.
+// helpers sharing the agent's exe (Electron renderers…) are hidden, unless
+// that exe is an interpreter: a node agent's node children are its work.
 // Orphaned dev tools of the current user form a final group.
 func GroupAgents(all []*Process, user string) []*Group {
 	var groups []*Group
@@ -101,6 +103,7 @@ func GroupAgents(all []*Process, user string) []*Group {
 				g.Host = h
 			}
 		}
+		shared := interpreters[strings.ToLower(p.Name)]
 		var walk func(*Process)
 		walk = func(q *Process) {
 			for _, k := range q.Kids {
@@ -108,7 +111,7 @@ func GroupAgents(all []*Process, user string) []*Group {
 				if ka != nil && ka != a {
 					continue // another agent: its own group
 				}
-				if ka == nil && !noise[strings.ToLower(k.Name)] && !strings.EqualFold(k.Name, p.Name) {
+				if ka == nil && !noise[strings.ToLower(k.Name)] && (shared || !strings.EqualFold(k.Name, p.Name)) {
 					g.Procs = append(g.Procs, k)
 				}
 				walk(k)

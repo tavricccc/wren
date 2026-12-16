@@ -140,6 +140,13 @@ func (p *Popup) usageCard(c *ui.Context) {
 		notice("未偵測到已登入的額度來源", "Claude / ChatGPT / Antigravity / Grok / Cursor")
 		return
 	}
+	piCol := -1
+	if len(snap.PiSubscriptions) > 0 {
+		piCol = 0
+		if heights[1] < heights[0] {
+			piCol = 1
+		}
+	}
 	ui.Scroll(c.Key("u_limits")).Grow(1).Basis(0).MinHeight(0).Scrollbars(false).Children(func() {
 		ui.Row(c).Gap(10).AlignItems(ui.Start).Children(func() {
 			for ci, list := range cols {
@@ -150,12 +157,27 @@ func (p *Popup) usageCard(c *ui.Context) {
 							p.agentQuotaBlock(c, it.idx, it.agent, snap.QuotaHistory, mode, asUsed, now)
 						})
 					}
+					if ci == piCol {
+						p.piCard(c, snap.PiSubscriptions)
+					}
 				})
 			}
 		})
 		if len(snap.Quota.OpencodeSubscriptions) > 0 {
 			ui.Text(c, "opencode 另外接上："+strings.Join(snap.Quota.OpencodeSubscriptions, " · ")).FontSize(11).TextColor(pal.muted).Padding(10, 6, 0)
 		}
+	})
+}
+
+// piCard names the plans pi spends; it has no limits of its own.
+func (p *Popup) piCard(c *ui.Context, plans []string) {
+	pal := p.pal
+	ui.Row(c.Key("qcard_pi")).Gap(7).AlignItems(ui.Center).Padding(14, 16).Radius(cardRadius).
+		Background(pal.card).Border(1, pal.cardBorder).Children(func() {
+		p.agentBadge(c, "pi", 18)
+		ui.Text(c, usage.ClientInfo("pi").DisplayName).FontSize(12.5).FontWeight(600).SingleLine()
+		ui.Text(c, "共用 "+strings.Join(plans, " · ")).FontSize(11).TextColor(pal.muted).TextAlign(ui.End).
+			SingleLine().Grow(1).Basis(0).MinWidth(0)
 	})
 }
 

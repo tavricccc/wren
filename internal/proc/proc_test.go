@@ -47,6 +47,31 @@ func mk(pid, ppid uint32, created int64, name, cmd string) *Process {
 	return p
 }
 
+func TestGroupPi(t *testing.T) {
+	const cli = `node "C:\u\node_modules\@earendil-works\pi-coding-agent\dist\bundle\cli.js"`
+	list := []*Process{
+		// bun install: a pi.exe shim runs node
+		mk(1, 0, 1, "pi.exe", "pi.exe"),
+		mk(2, 1, 2, "node.exe", cli),
+		mk(3, 2, 3, "node.exe", "node vite"),
+		// npm install: node is the outermost process
+		mk(4, 0, 4, "node.exe", cli),
+		mk(5, 4, 5, "node.exe", "node next dev"),
+		// installing pi is not running it
+		mk(6, 0, 6, "bun.exe", "bun install -g @earendil-works/pi-coding-agent"),
+	}
+	link(list)
+	gs := GroupAgents(list, "")
+	if len(gs) != 3 || !gs[2].Orphan {
+		t.Fatalf("groups %v", gs)
+	}
+	for i, pid := range []uint32{3, 5} {
+		if g := gs[i]; g.Label() != "pi" || len(g.Procs) != 1 || g.Procs[0].PID != pid {
+			t.Errorf("group %d: %s %v", i, g.Label(), g.Procs)
+		}
+	}
+}
+
 func TestGroupAgents(t *testing.T) {
 	list := []*Process{
 		mk(1, 0, 1, "T3 Code (Beta).exe", ""),

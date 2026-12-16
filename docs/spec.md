@@ -32,7 +32,7 @@ Tray icon; click opens a wide bento popup anchored above the tray (design: `docs
 | Network | ↓/↑ totals; processes by bytes/s (needs service) |
 | Disk | read/write totals; processes by I/O |
 | Drives | per-volume usage |
-| Agents (tall) | process trees grouped by agent root (agy, opencode, claude, codex, orca, t3) + orphans; ports, uptime, kill-group |
+| Agents (tall) | process trees grouped by agent root (agy, opencode, claude, codex, pi, orca, t3) + orphans; ports, uptime, kill-group |
 | Filter bar | filters every card by name / command / port |
 
 - All lists scroll. Clicking a row opens details in the Agents column (glass, same as cards):

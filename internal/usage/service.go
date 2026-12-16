@@ -10,30 +10,31 @@ import (
 
 // Snapshot is an immutable point-in-time view published to the UI.
 type Snapshot struct {
-	Available    bool
-	Loading      bool
-	Refreshing   bool
-	QuotaLoading bool
-	Err          string
-	TokensPerMin float64
-	Trace        []TraceBucket
-	Graph        *UsagePayload
-	Models       *ModelReport
-	Agents       *AgentsReport
-	Hourly       *HourlyReport
-	Quota        *AgentUsagePayload
-	QuotaHistory []QuotaHistorySeries
-	WindowUsage  *WindowUsage
-	Messages     []WindowMessage // the last DashDays days, while the dashboard is open
-	Live         []WindowMessage // the last ten minutes, while the dashboard is open
-	MessagesAt   time.Time       // when Messages came; zero while they have not
-	Colors       *ModelColorMap
-	ClientTabs   []string
-	Year         string
-	ClientFilter []string // active filter passed to hourly/agents reports
-	ReportsAt    time.Time
-	QuotaAt      time.Time
-	RateAt       time.Time
+	Available       bool
+	Loading         bool
+	Refreshing      bool
+	QuotaLoading    bool
+	Err             string
+	TokensPerMin    float64
+	Trace           []TraceBucket
+	Graph           *UsagePayload
+	Models          *ModelReport
+	Agents          *AgentsReport
+	Hourly          *HourlyReport
+	Quota           *AgentUsagePayload
+	QuotaHistory    []QuotaHistorySeries
+	PiSubscriptions []string // plans pi is signed in to
+	WindowUsage     *WindowUsage
+	Messages        []WindowMessage // the last DashDays days, while the dashboard is open
+	Live            []WindowMessage // the last ten minutes, while the dashboard is open
+	MessagesAt      time.Time       // when Messages came; zero while they have not
+	Colors          *ModelColorMap
+	ClientTabs      []string
+	Year            string
+	ClientFilter    []string // active filter passed to hourly/agents reports
+	ReportsAt       time.Time
+	QuotaAt         time.Time
+	RateAt          time.Time
 }
 
 // Service runs all blocking tb_core_ffi calls on background goroutines and
@@ -404,6 +405,7 @@ func (s *Service) quotaLoop(wake <-chan struct{}) {
 func (s *Service) fetchQuota() {
 	q, qErr := AgentUsageFetch()
 	hist, hErr := QuotaHistoryFetch()
+	piSubs := PiSubscriptions()
 
 	// Fetch window messages covering up to the last 14 days (or oldest considered cycle,
 	// capped to 30 days to keep scans fast) for Quota lens API-equivalent estimates.
@@ -433,6 +435,7 @@ func (s *Service) fetchQuota() {
 
 	s.mu.Lock()
 	s.snap.QuotaLoading = false
+	s.snap.PiSubscriptions = piSubs
 	if qErr == nil && q != nil {
 		accept := true
 		if q.PublicationGeneration != nil {

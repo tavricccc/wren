@@ -43,7 +43,7 @@ func (p *Popup) agentGroups() []agentGroup {
 }
 
 // agentClients maps proc agent ids to the usage clients whose badges exist.
-var agentClients = map[string]string{"claude": "claude", "codex": "codex", "opencode": "opencode", "agy": "antigravity"}
+var agentClients = map[string]string{"claude": "claude", "codex": "codex", "opencode": "opencode", "pi": "pi", "agy": "antigravity"}
 
 // agentIcon is the agent's brand badge, or its exe's icon when it has none.
 func (p *Popup) agentIcon(c *ui.Context, id string, root *proc.Process, size float32) {
