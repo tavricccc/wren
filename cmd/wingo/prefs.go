@@ -23,6 +23,7 @@ func (a *app) dataConfig() usage.DataConfig {
 		AntigravityIDE:    a.prefs.AntigravityIDE,
 		CursorQuota:       a.prefs.CursorQuota,
 		Devices:           a.prefs.Devices,
+		Share:             a.prefs.Share,
 	}
 }
 
@@ -117,6 +118,19 @@ func (a *app) makeSettingsHost() *popup.SettingsHost {
 		PairConfirm:  func() { a.usageSvc.PairConfirm() },
 		PairCancel:   func() { a.usageSvc.PairCancel() },
 		RemoveDevice: func(key string) { a.usageSvc.RemoveDevice(key) },
+
+		SetSharing:      func(on bool) { a.usageSvc.SetSharing(on) },
+		SetShareAddress: func(ip string) { a.usageSvc.SetShareAddress(ip) },
+		CreateInvite: func() {
+			a.usageSvc.CreateInvite(func(url string) {
+				mygo.RunOnMain(func() { mygo.Clipboard.WriteText(url) })
+			})
+		},
+		CopyInvite:    func(url string) { mygo.Clipboard.WriteText(url) },
+		CancelInvite:  func() { a.usageSvc.CancelInvite() },
+		AnswerRequest: func(id string, approve bool) { a.usageSvc.AnswerRequest(id, approve) },
+		RevokeGrant:   func(id string) { a.usageSvc.RevokeGrant(id) },
+
 		ValidateClaudeDir: func(candidate string, existing []string, done func(reason string)) {
 			go func() {
 				reason, err := usage.ValidateClaudeConfigDir(candidate, existing)

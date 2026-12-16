@@ -139,8 +139,9 @@ func (p *Popup) devicesSection(c *ui.Context) {
 			p.deviceRow(c, d)
 		}
 		p.pairForm(c, p.Usage.Pair)
-		ui.Text(c, "邀請在另一台電腦的 Syrtis「設定 › 裝置」建立。若兩台同步同一批對話紀錄，用量會重複計算。").FontSize(11).TextColor(pal.muted)
+		ui.Text(c, "在另一台的 Wren 開啟「分享這台電腦的用量」並建立邀請，再貼到這裡。若兩台同步同一批對話紀錄，用量會重複計算。").FontSize(11).TextColor(pal.muted)
 	})
+	p.settingsSection(c, "分享用量", func() { p.shareSettings(c) })
 }
 
 func (p *Popup) deviceRow(c *ui.Context, d usage.Device) {

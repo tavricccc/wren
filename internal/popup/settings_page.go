@@ -38,6 +38,15 @@ type SettingsHost struct {
 	PairConfirm  func()
 	PairCancel   func()
 	RemoveDevice func(key string)
+
+	// Sharing this PC's usage with them.
+	SetSharing      func(on bool)
+	SetShareAddress func(ip string)
+	CreateInvite    func() // it is copied once made
+	CopyInvite      func(url string)
+	CancelInvite    func()
+	AnswerRequest   func(id string, approve bool)
+	RevokeGrant     func(id string)
 }
 
 type settingsState struct {
@@ -57,7 +66,7 @@ type settingsState struct {
 	claudeValidating bool
 
 	invite       string // of a device to link
-	deviceRemove string // the device whose removal is to be confirmed
+	deviceRemove string // the device or access whose removal is to be confirmed
 
 	statusMsg string
 	statusAt  time.Time
