@@ -1,7 +1,6 @@
 package proc
 
 import (
-	"slices"
 	"sort"
 	"strings"
 )
@@ -59,6 +58,22 @@ type Group struct {
 	Orphan bool
 }
 
+// SelfTotal is the agent as one process: its root, carrying the load and
+// ports of all its own processes. Nil for orphans.
+func (g *Group) SelfTotal() *Process {
+	if g.Root == nil {
+		return nil
+	}
+	t := *g.Root
+	t.CPU, t.Mem, t.Ports = 0, 0, nil
+	for _, p := range g.Self {
+		t.CPU += p.CPU
+		t.Mem += p.Mem
+		t.Ports = append(t.Ports, p.Ports...)
+	}
+	return &t
+}
+
 // Label like "claude · t3".
 func (g *Group) Label() string {
 	if g.Orphan {
@@ -87,12 +102,10 @@ var orphanKinds = map[string]bool{
 // process. Agent processes themselves are the group roots, not members;
 // helpers sharing the agent's exe (Electron renderers…) are hidden, unless
 // that exe is an interpreter: a node agent's node children are its work.
-// An agent that started nothing is still a group, with no members, unless
-// it hosts another agent: that one's group names it.
+// An agent that started nothing is still a group, with no members.
 // Orphaned dev tools of the current user form a final group.
 func GroupAgents(all []*Process, user string) []*Group {
 	var groups []*Group
-	hosts := map[*Process]bool{}
 	for _, p := range all {
 		a := AgentOf(p)
 		if a == nil {
@@ -106,7 +119,6 @@ func GroupAgents(all []*Process, user string) []*Group {
 		for q := p.Parent; q != nil; q = q.Parent {
 			if h := AgentOf(q); h != nil && h != a {
 				g.Host = h
-				hosts[q] = true
 			}
 		}
 		shared := interpreters[strings.ToLower(p.Name)]
@@ -128,9 +140,6 @@ func GroupAgents(all []*Process, user string) []*Group {
 		walk(p)
 		groups = append(groups, g)
 	}
-	groups = slices.DeleteFunc(groups, func(g *Group) bool {
-		return len(g.Procs) == 0 && slices.ContainsFunc(g.Self, func(p *Process) bool { return hosts[p] })
-	})
 	sort.SliceStable(groups, func(i, j int) bool { return groups[i].Root.Created < groups[j].Root.Created })
 
 	orph := &Group{Orphan: true}

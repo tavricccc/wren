@@ -13,33 +13,38 @@ import (
 	"wingo/internal/proc"
 )
 
-// agentGroup is one agent's processes that pass the filter; none when it is
-// idle.
+// agentGroup is one agent's processes that pass the filter: the agent
+// itself as one row, then what it started.
 type agentGroup struct {
 	g    *proc.Group
 	id   string
+	self *proc.Process // rows[0] when the agent itself passes, else nil
 	rows []*proc.Process
 }
 
-// agentGroups are the groups with a process passing the filter: one the
-// agent started, or its own when it started none.
+// agentGroups are the groups with at least one process passing the filter.
 func (p *Popup) agentGroups() []agentGroup {
 	var out []agentGroup
 	for _, g := range p.Data.Procs.Groups {
+		var self *proc.Process
 		var rows []*proc.Process
+		if slices.ContainsFunc(g.Self, p.match) {
+			self = g.SelfTotal()
+			rows = append(rows, self)
+		}
 		for _, pr := range g.Procs {
 			if p.match(pr) {
 				rows = append(rows, pr)
 			}
 		}
-		if len(rows) == 0 && (len(g.Procs) > 0 || !slices.ContainsFunc(g.Self, p.match)) {
+		if len(rows) == 0 {
 			continue
 		}
 		id := "g" + g.Label()
 		if g.Root != nil {
 			id += strconv.FormatInt(g.Root.Created, 36)
 		}
-		out = append(out, agentGroup{g, id, rows})
+		out = append(out, agentGroup{g, id, self, rows})
 	}
 	return out
 }
@@ -238,13 +243,8 @@ func (p *Popup) agents(c *ui.Context, gs []agentGroup) {
 				box.Background(ui.Transparent).Border(1, pal.faint).BorderStyle(ui.BorderDashed)
 			}
 			box.Children(func() {
-				idle := len(rows) == 0
-				load := rows
-				if idle { // nothing started: the agent's own load
-					load = g.Self
-				}
 				var cpu, mem float64
-				for _, pr := range load {
+				for _, pr := range rows {
 					cpu += pr.CPU
 					mem += float64(pr.Mem)
 				}
@@ -267,33 +267,30 @@ func (p *Popup) agents(c *ui.Context, gs []agentGroup) {
 					ui.Spacer(c)
 					ui.Text(c, fmt.Sprintf("%d 個 · %s 核 · %s", len(rows), cores(cpu), bytesShort(mem))).
 						FontFeatures("tnum").FontSize(11.5).TextColor(pal.muted).SingleLine()
-					if idle {
-						return
+					// ends what the agent started; the agent has its own row
+					work := rows
+					if ag.self != nil {
+						work = rows[1:]
 					}
-					p.killButton(c, "kg"+gid, "全部結束", func() error {
-						var errs []string
-						for i := len(rows) - 1; i >= 0; i-- {
-							if err := proc.Kill(rows[i].Key); err != nil && err != proc.ErrChanged {
-								errs = append(errs, rows[i].Short()+": "+err.Error())
-							}
-						}
-						if len(errs) > 0 {
-							return fmt.Errorf("%s", strings.Join(errs, "; "))
-						}
-						return nil
-					})
+					if len(work) > 0 {
+						p.killButton(c, "kg"+gid, "全部結束", func() error { return killAll(work) })
+					}
 				})
 				for _, pr := range rows {
-					p.agentRow(c, pr)
+					kill := []*proc.Process{pr}
+					if pr == ag.self {
+						kill = g.Self
+					}
+					p.agentRow(c, pr, kill)
 				}
 			})
 		}
 	})
 }
 
-// agentRow: icon, command, ports, CPU, RAM, uptime; hover shows kill in
-// the uptime's place; click selects.
-func (p *Popup) agentRow(c *ui.Context, pr *proc.Process) {
+// agentRow: icon, command, ports, CPU, RAM, uptime; hover shows a button
+// ending the kill processes in the uptime's place; click selects.
+func (p *Popup) agentRow(c *ui.Context, pr *proc.Process, kill []*proc.Process) {
 	pal := p.pal
 	key := "a" + strconv.FormatUint(uint64(pr.PID), 10)
 	sel := p.hasSel && p.sel == pr.Key
@@ -328,7 +325,7 @@ func (p *Popup) agentRow(c *ui.Context, pr *proc.Process) {
 		num(bytesShort(float64(pr.Mem)), 48, pal.muted)
 		ui.Row(c).Width(48).Justify(ui.End).Children(func() {
 			if hov {
-				killed = p.killButton(c, "k"+key, "✕", func() error { return proc.Kill(pr.Key) })
+				killed = p.killButton(c, "k"+key, "✕", func() error { return killAll(kill) })
 			} else {
 				ui.Text(c, p.uptime(pr)).FontFeatures("tnum").FontSize(11.5).TextColor(pal.faint)
 			}

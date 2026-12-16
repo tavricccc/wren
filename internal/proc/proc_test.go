@@ -74,18 +74,23 @@ func TestGroupPi(t *testing.T) {
 
 func TestGroupIdle(t *testing.T) {
 	list := []*Process{
-		mk(1, 0, 1, "T3 Code.exe", ""), // only hosts codex: not listed
+		mk(1, 0, 1, "T3 Code.exe", ""),
 		mk(2, 1, 2, "codex.exe", ""),
 		mk(3, 0, 3, "pi.exe", "pi.exe"),
 		mk(4, 3, 4, "node.exe", `node C:\u\node_modules\@earendil-works\pi-coding-agent\dist\bundle\cli.js`),
 	}
 	link(list)
+	list[2].Mem, list[3].Mem = 1, 98
 	gs := GroupAgents(list, "")
-	if len(gs) != 2 || gs[0].Label() != "codex · t3" || gs[1].Label() != "pi" {
+	if len(gs) != 3 || gs[0].Label() != "t3" || gs[1].Label() != "codex · t3" || gs[2].Label() != "pi" {
 		t.Fatalf("groups %v", gs)
 	}
-	if g := gs[1]; len(g.Procs) != 0 || len(g.Self) != 2 {
+	g := gs[2]
+	if len(g.Procs) != 0 || len(g.Self) != 2 {
 		t.Fatalf("pi: procs %v self %v", g.Procs, g.Self)
+	}
+	if s := g.SelfTotal(); s.PID != 3 || s.Mem != 99 || list[2].Mem != 1 {
+		t.Fatalf("pi total: pid %d mem %d, root mem %d", s.PID, s.Mem, list[2].Mem)
 	}
 }
 
@@ -112,14 +117,14 @@ func TestGroupAgents(t *testing.T) {
 	for _, g := range gs {
 		labels = append(labels, g.Label())
 	}
-	want := []string{"claude · t3", "codex · t3", "orphans"}
+	want := []string{"t3", "claude · t3", "codex · t3", "orphans"}
 	if !reflect.DeepEqual(labels, want) {
 		t.Fatalf("groups %v", labels)
 	}
-	if n := len(gs[0].Procs); n != 2 { // pwsh, node
+	if n := len(gs[1].Procs); n != 2 { // pwsh, node
 		t.Fatalf("claude procs %d", n)
 	}
-	if n := len(gs[2].Procs); n != 2 { // node(9) and stale node(11)
+	if n := len(gs[3].Procs); n != 2 { // node(9) and stale node(11)
 		t.Fatalf("orphans %d", n)
 	}
 	if c := list[5].Chain(); len(c) != 4 || c[0].PID != 1 {

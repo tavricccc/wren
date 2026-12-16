@@ -705,6 +705,9 @@ func (p *Popup) tabs(c *ui.Context) {
 	if p.Data != nil {
 		for _, g := range p.Data.Procs.Groups {
 			n += len(g.Procs)
+			if g.Root != nil {
+				n++ // the agent itself
+			}
 		}
 		for _, pr := range p.Data.Procs.List {
 			ports += len(pr.Ports)

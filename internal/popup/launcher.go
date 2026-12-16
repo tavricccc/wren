@@ -636,9 +636,10 @@ func listening(ps []*proc.Process, port int) bool {
 	return false
 }
 
+// killAll ends the processes, last first: children before their parents.
 func killAll(ps []*proc.Process) error {
 	var errs []string
-	for _, p := range ps {
+	for _, p := range slices.Backward(ps) {
 		if err := proc.Kill(p.Key); err != nil && err != proc.ErrChanged {
 			errs = append(errs, p.Short()+": "+err.Error())
 		}
