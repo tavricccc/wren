@@ -69,12 +69,17 @@ type Service struct {
 	deviceTried map[string]time.Time // when each was last read; deviceLoop only
 	pairInvite  string               // secret, kept until it is claimed
 	pairGen     int                  // counts pairing attempts
+
+	group      *group
+	groupWake  chan struct{}
+	engineDevs []Device // the devices read through the engine
+	groupDevs  []Device // and the group's
 }
 
 // NewService creates a usage polling service. Call ApplyEnv before Start.
 func NewService(cfg DataConfig, onChange func(*Snapshot)) *Service {
 	ApplyEnv(cfg)
-	return &Service{
+	s := &Service{
 		cfg:      cfg,
 		onChange: onChange,
 		stop:     make(chan struct{}),
@@ -87,7 +92,10 @@ func NewService(cfg DataConfig, onChange func(*Snapshot)) *Service {
 			Loading:      true,
 			QuotaLoading: true,
 		},
+		groupWake: make(chan struct{}, 1),
 	}
+	s.group = s.newGroup(cfg.Dir)
+	return s
 }
 
 // Snapshot returns a copy of the latest published snapshot.
@@ -119,6 +127,8 @@ func (s *Service) Stop() {
 	case <-s.stop:
 	default:
 		close(s.stop)
+		s.group.close()
+		s.group.save(true)
 	}
 }
 
@@ -245,6 +255,7 @@ func (s *Service) loop() {
 	// so OAuth quota cards arrive as quickly as possible.
 	s.applyPendingConfig()
 	go s.deviceLoop() // after the roots, which the device store opens with
+	go s.groupLoop()
 	select {
 	case quotaWake <- struct{}{}:
 	default:

@@ -64,7 +64,7 @@ func (d *Dashboard) data(now time.Time) *usage.Dash {
 	if k != d.builtKey {
 		var msgs, live []usage.WindowMessage
 		if d.Usage != nil {
-			msgs, live = deviceMessages(d.Usage, d.device), d.Usage.Live
+			msgs, live = deviceMessages(d.Usage, d.device), liveMessages(d.Usage, d.device, now)
 		}
 		d.built = usage.BuildDash(msgs, live, usage.DashQuery{
 			Range: usage.DashRange(d.rng), Dim: usage.DashDim(d.dim), Metric: usage.DashMetric(d.metric),
@@ -288,11 +288,7 @@ func (d *Dashboard) liveTile(c *ui.Context, l usage.DashLive) {
 				dot = p.ok
 			}
 			ui.Box(c).Size(8, 8).Radius(4).Background(dot)
-			title := "即時"
-			if d.Usage != nil && len(d.Usage.Devices) > 0 {
-				title = "本機即時"
-			}
-			ui.Text(c, title).FontSize(13).TextColor(p.muted).SingleLine()
+			ui.Text(c, d.liveTitle()).FontSize(13).TextColor(p.muted).SingleLine()
 			ui.Spacer(c)
 			ui.Text(c, "近 10 分鐘 "+usage.FormatTokens(l.Last10)).FontSize(12).TextColor(p.muted).FontFeatures("tnum").SingleLine()
 		})
@@ -357,7 +353,7 @@ func (d *Dashboard) chartCard(c *ui.Context, dash *usage.Dash) {
 			ui.Spacer(c)
 			if dash.Estimated {
 				ui.Text(c, "分時拆分含估算").FontSize(12).TextColor(pal.faint).SingleLine().
-					Tooltip("其他裝置只提供每小時總量，同一小時內各項目的占比是推估值；期間總計不受影響")
+					Tooltip("不在群組裡的裝置只提供每小時總量，同一小時內各項目的占比是推估值；期間總計不受影響")
 			}
 			ui.Text(c, "拆分維度").FontSize(13).TextColor(pal.muted).SingleLine()
 			d.seg(c, "dim", dimLabels, &d.dim)

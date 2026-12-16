@@ -189,7 +189,7 @@ func TestGroupPassesOn(t *testing.T) {
 	if a.has(c.id()) || b.has(c.id()) {
 		t.Error("c was removed and is still there")
 	}
-	if got := b.removed(); len(got) != 1 || got[0] != c.id() {
+	if got := b.removed(); len(got) != 1 || got[0].Key != c.id() {
 		t.Errorf("b is to unlink %v", got)
 	}
 	a.log(msg(0, "x", 7777))

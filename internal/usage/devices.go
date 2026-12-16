@@ -42,9 +42,17 @@ func (p PairState) Busy() bool {
 	return p.Phase == PairOpening || p.Phase == PairAsking || p.Phase == PairWaiting
 }
 
-func (s *Service) signalDevices() {
+func (s *Service) signalStore() {
 	select {
 	case s.deviceWake <- struct{}{}:
+	default:
+	}
+}
+
+func (s *Service) signalDevices() {
+	s.signalStore()
+	select {
+	case s.groupWake <- struct{}{}:
 	default:
 	}
 }
@@ -69,7 +77,7 @@ func (s *Service) syncDevices() {
 	s.mu.Lock()
 	receive, share, dash, force := s.cfg.Devices, s.cfg.Share, s.dash, s.wantDevices
 	s.wantDevices = false
-	prev := s.snap.Devices
+	prev := s.engineDevs
 	s.mu.Unlock()
 
 	s.storeMu.Lock()
@@ -97,6 +105,7 @@ func (s *Service) syncDevices() {
 		return
 	}
 	s.readShare()
+	s.keepScopeApproved()
 	if !receive {
 		clear(s.deviceTried)
 		s.setDevices(nil, "")
@@ -119,7 +128,7 @@ func (s *Service) syncDevices() {
 	}
 	var due []int
 	for i, d := range devs {
-		if d.Access == "active" && i < maxDevices && time.Since(s.deviceTried[d.Key]) >= every {
+		if d.Access == "active" && i < maxDevices && !s.group.has(d.Key) && time.Since(s.deviceTried[d.Key]) >= every {
 			due = append(due, i)
 		}
 	}
@@ -167,7 +176,8 @@ func mergeDevices(prev []Device, peers []RemotePeer) []Device {
 
 func (s *Service) setDevices(devs []Device, errClass string) {
 	s.mu.Lock()
-	s.snap.Devices, s.snap.DevicesErr = devs, errClass
+	s.engineDevs, s.snap.DevicesErr = devs, errClass
+	s.joinDevices()
 	cp := s.snap
 	s.mu.Unlock()
 	s.publish(&cp)
@@ -207,9 +217,15 @@ func (d Device) read(graph *remoteGraphPayload, hourly *remoteHourlyPayload, now
 	return d
 }
 
-// RemoveDevice forgets a paired device.
+// RemoveDevice forgets a paired device, or takes it out of the group.
 func (s *Service) RemoveDevice(key string) {
 	go func() {
+		if s.group.has(key) {
+			s.group.remove(key)
+			s.groupChanged()
+			s.signalDevices()
+			return
+		}
 		if err := RemotePeerRemove(key); err != nil {
 			log.Printf("usage: remove device: %v", err)
 		}

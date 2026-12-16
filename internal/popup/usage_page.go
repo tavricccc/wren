@@ -38,12 +38,13 @@ func (p *Popup) usageTools(c *ui.Context) {
 	if snap == nil || !snap.Available {
 		return
 	}
+	rate := snap.TokensPerMin + usage.DevicesPerMin(snap.Devices, time.Now())
 	dot := pal.faint
-	if snap.TokensPerMin > 0.5 {
+	if rate > 0.5 {
 		dot = pal.ok
 	}
 	ui.Box(c).Size(7, 7).Radius(4).Background(dot)
-	ui.Text(c, usage.FormatRate(snap.TokensPerMin)).FontFeatures("tnum").FontSize(12.5).FontWeight(500).SingleLine().MarginRight(4)
+	ui.Text(c, usage.FormatRate(rate)).FontFeatures("tnum").FontSize(12.5).FontWeight(500).SingleLine().MarginRight(4)
 
 	if !p.expanded {
 		dash := ui.Row(c.Key("udash")).Height(40).Gap(7).PaddingX(14).Radius(12).Background(pal.card).Border(1, pal.cardBorder).
@@ -111,7 +112,10 @@ func (p *Popup) usageCard(c *ui.Context) {
 
 	now := time.Now()
 	mode, asUsed := p.paceMode(), p.quotaShowUsed()
-	p.quotaStrip(c, usage.BuildQuotaSummary(snap.Quota, nil, mode, now), usage.ComputeStats(snap.Graph, nil, snap.Colors, now))
+	st, others := usage.ComputeStats(snap.Graph, nil, snap.Colors, now), usage.DevicesToday(snap.Devices, now)
+	st.TodayTokens += others.Tokens
+	st.TodayCost += others.Cost
+	p.quotaStrip(c, usage.BuildQuotaSummary(snap.Quota, nil, mode, now), st)
 
 	// Each signed-in source is a card; the cards fill two columns, each
 	// going to the shorter one.

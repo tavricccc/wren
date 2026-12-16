@@ -41,6 +41,7 @@ type SettingsHost struct {
 
 	// Sharing this PC's usage with them.
 	SetSharing      func(on bool)
+	LeaveGroup      func() // also stops sharing
 	SetShareAddress func(ip string)
 	CreateInvite    func() // it is copied once made
 	CopyInvite      func(url string)
@@ -67,6 +68,7 @@ type settingsState struct {
 
 	invite       string // of a device to link
 	deviceRemove string // the device or access whose removal is to be confirmed
+	leaving      bool   // leaving the group is to be confirmed
 
 	statusMsg string
 	statusAt  time.Time

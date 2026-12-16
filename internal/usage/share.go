@@ -64,7 +64,7 @@ type Share struct {
 	Addresses []ShareAddress
 	Invite    ShareInvite
 	Requests  []ShareRequest
-	Grants    []ShareGrant // the active ones
+	Grants    []ShareGrant // the active ones, but for the group's members
 }
 
 func mayBePublic(ip netip.Addr) bool {
@@ -320,7 +320,8 @@ func (s *Service) readShare() bool {
 	if st.On {
 		reqs, _ = RemoteRequests()
 		grants, _ = RemoteGrants()
-		grants = slices.DeleteFunc(grants, func(g ShareGrant) bool { return g.State != "active" })
+		member := s.memberGrants()
+		grants = slices.DeleteFunc(grants, func(g ShareGrant) bool { return g.State != "active" || member[g.ID] })
 		addrs = shareAddresses()
 	}
 	s.updateShare(func(sh *Share) {

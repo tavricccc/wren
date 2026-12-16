@@ -40,6 +40,8 @@ type groupLink struct {
 	At   int64  // when it was made, ms
 	Host string // where its engine listens, "" when it was the one to connect
 	Port int
+
+	Grant string // the engine's id of the access given to it, if this is one
 }
 
 // groupSelf is what this PC is in the group.
@@ -285,14 +287,13 @@ func (g *group) prune() {
 }
 
 // removed lists the links a removal has ended, for the engine to end too.
-func (g *group) removed() []string {
+func (g *group) removed() []groupLink {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	ok := g.ownLinks()
-	var out []string
+	var out []groupLink
 	for _, l := range g.self.Links {
-		if _, valid := ok[l.Key]; !valid && l.Key != g.key && !slices.Contains(out, l.Key) {
-			out = append(out, l.Key)
+		if l.At <= g.tombs[l.Key] || l.At <= g.tombs[g.key] {
+			out = append(out, l)
 		}
 	}
 	return out

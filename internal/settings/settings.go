@@ -65,7 +65,8 @@ type Settings struct {
 // DefaultHotkey opens the launcher unless the user chose another.
 const DefaultHotkey = "Alt+Space"
 
-func dir() string {
+// Dir is the folder of Wren's files.
+func Dir() string {
 	d, err := os.UserConfigDir()
 	if err != nil {
 		d = "."
@@ -74,7 +75,7 @@ func dir() string {
 }
 
 func path() string {
-	return filepath.Join(dir(), "settings.json")
+	return filepath.Join(Dir(), "settings.json")
 }
 
 // Migrate copies user data (settings.json, usage.json, memory.json) from the

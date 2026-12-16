@@ -50,6 +50,7 @@ type DataConfig struct {
 	CursorQuota       bool              `json:"cursorQuota,omitempty"`       // Cursor quota provider
 	Devices           bool              `json:"devices,omitempty"`           // read paired devices' usage
 	Share             bool              `json:"share,omitempty"`             // let them read this PC's
+	Dir               string            `json:"-"`                           // where Wren keeps its files
 }
 
 // DefaultAgentDir returns the detected default path for spec.
