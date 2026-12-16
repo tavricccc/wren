@@ -9,57 +9,32 @@ import (
 	"wingo/internal/usage"
 )
 
-// shareSettings lets other devices read this PC's usage: an invitation to
-// paste there, the codes of those that used one, and who has access.
-func (p *Popup) shareSettings(c *ui.Context) {
+// shareSettings lets another device join: an invitation to paste there, the
+// code it shows, and who has access from outside the group.
+func (p *Popup) shareSettings(c *ui.Context, sh usage.Share) {
 	pal := p.pal
-	prefs := p.Host.Prefs
-	var sh usage.Share
-	if p.Usage != nil {
-		sh = p.Usage.Share
-	}
 	// on a row with buttons the text takes what they leave
 	fill := func(s string, col ui.Color) {
 		ui.Text(c, s).FontSize(11).TextColor(col).Grow(1).Basis(0).MinWidth(0)
 	}
 	note := func(s string, col ui.Color) { ui.Text(c, s).FontSize(11).TextColor(col) }
 
-	on := prefs.Share || sh.On // sharing turned on in Syrtis is on here too
-	p.settingRow(c, "分享這台電腦的用量", func() {
-		if ui.Switch(c.Key("shareSw"), &on).Disabled(sh.Busy).Changed() {
-			prefs.Share = on
-			p.set.deviceRemove = ""
-			p.Host.SetSharing(on)
-			p.commitAgentData("已更新分享設定")
-		}
-	})
-	if sh.Err != "" {
-		note(sh.Err, pal.danger)
-	} else if on && p.Usage != nil && p.Usage.DevicesErr != "" {
-		note(usage.RemoteErrText(p.Usage.DevicesErr), pal.danger)
-	}
-	switch {
-	case !on:
-		note("只分享 token、費用、訊息數等總計，以及 agent 和模型名稱；不含對話內容、檔案路徑或帳號。", pal.muted)
-		return
-	case !sh.On && sh.Busy:
-		note("啟動中…", pal.muted)
-		return
-	case !sh.On:
-		if p.textButton(c, "shareRetry", "重試", pal.accent, pal.accentBg) {
+	if !sh.On {
+		if sh.Busy {
+			note("啟動中…", pal.muted)
+		} else if p.textButton(c, "shareRetry", "重試", pal.accent, pal.accentBg) {
 			p.Host.SetSharing(true)
 		}
 		return
-	case !sh.Approved:
+	}
+	if !sh.Approved {
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			fill("掃描範圍變了，分享已暫停。重新允許後，其他裝置要重新連結。", pal.warn)
+			fill("掃描範圍變了，群組外的裝置已暫停讀取。重新允許後，它們要重新連結。", pal.warn)
 			if p.textButton(c, "shareAllow", "重新允許", pal.accent, pal.accentBg) && !sh.Busy {
 				p.Host.SetSharing(true)
 			}
 		})
-		return
 	}
-
 	p.settingRow(c, "連線位址", func() {
 		ips, names := shareAddressNames(sh)
 		cur := names[slices.Index(ips, sh.Host)]
@@ -94,7 +69,7 @@ func (p *Popup) shareSettings(c *ui.Context) {
 	ui.Row(c.Key("invite")).Gap(6).AlignItems(ui.Center).Children(func() {
 		if sh.Invite.URL == "" {
 			fill("Windows 詢問防火牆時請選「允許」", pal.muted)
-			if p.textButton(c, "invNew", "建立邀請", pal.accent, pal.accentBg) && !sh.Busy && sh.Listening {
+			if p.textButton(c, "invNew", "建立邀請", pal.accent, pal.accentBg) && !sh.Busy && sh.Listening && sh.Approved {
 				p.Host.CreateInvite()
 			}
 			return

@@ -3,6 +3,7 @@ package popup
 import (
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -88,6 +89,32 @@ func (d *Dashboard) costIncomplete() bool {
 	return slices.ContainsFunc(d.shownDevices(), func(v usage.Device) bool { return v.CostIncomplete && len(v.Messages) > 0 })
 }
 
+// liveMessages are the last ten minutes of the chosen device, or of all.
+func liveMessages(s *usage.Snapshot, device string, now time.Time) []usage.WindowMessage {
+	if device == thisPC {
+		return s.Live
+	}
+	var out []usage.WindowMessage
+	if device == "" {
+		out = slices.Clone(s.Live)
+	}
+	for _, d := range s.Devices {
+		if device == "" || d.Key == device {
+			out = append(out, usage.DevicesLive([]usage.Device{d}, now)...)
+		}
+	}
+	return out
+}
+
+// liveTitle names what the live tile counts: devices outside the group
+// have no live usage.
+func (d *Dashboard) liveTitle() string {
+	if slices.ContainsFunc(d.shownDevices(), func(v usage.Device) bool { return !v.Group }) {
+		return "部分裝置即時"
+	}
+	return "即時"
+}
+
 // deviceProblems says which devices' usage is missing or old.
 func (d *Dashboard) deviceProblems(c *ui.Context) {
 	devs := d.shownDevices()
@@ -114,36 +141,88 @@ func (d *Dashboard) deviceProblems(c *ui.Context) {
 	ui.Text(c, strings.Join(parts, "　")).FontSize(12).TextColor(d.pal.warn).MaxLines(2)
 }
 
+// devicesSection is the device group: being in it, its members, and adding
+// one, by an invitation made here or pasted from the other device.
 func (p *Popup) devicesSection(c *ui.Context) {
 	pal := p.pal
 	prefs := p.Host.Prefs
-	p.settingsSection(c, "其他裝置", func() {
-		p.settingRow(c, "合併其他裝置的用量", func() {
-			on := prefs.Devices
-			if ui.Switch(c.Key("devSw"), &on).Changed() {
-				prefs.Devices = on
-				if !on {
-					p.set.invite, p.set.deviceRemove = "", ""
-					p.Host.PairCancel()
+	note := func(s string, col ui.Color) { ui.Text(c, s).FontSize(11).TextColor(col) }
+	p.settingsSection(c, "裝置群組", func() {
+		in := prefs.Devices && prefs.Share
+		oneWay := prefs.Devices != prefs.Share // links from before there were groups
+		var sh usage.Share
+		if p.Usage != nil {
+			sh = p.Usage.Share
+		}
+		join := func() {
+			prefs.Devices, prefs.Share = true, true
+			p.Host.SetSharing(true)
+			p.commitAgentData("已加入裝置群組")
+		}
+		leave := func() {
+			prefs.Devices, prefs.Share = false, false
+			p.set.invite, p.set.deviceRemove, p.set.leaving = "", "", false
+			p.Host.PairCancel()
+			p.Host.LeaveGroup()
+			p.commitAgentData("已離開裝置群組")
+		}
+		p.settingRow(c, "合併所有裝置的用量", func() {
+			on := in
+			if ui.Switch(c.Key("groupSw"), &on).Disabled(sh.Busy).Changed() {
+				switch {
+				case on:
+					join()
+				case p.Usage != nil && len(p.Usage.Devices) > 0:
+					p.set.leaving = true // linking again takes both devices
+				default:
+					leave()
 				}
-				p.commitAgentData("已更新裝置設定")
 			}
 		})
-		if !prefs.Devices || p.Usage == nil {
+		if p.set.leaving && in {
+			ui.Row(c.Key("leaving")).Gap(6).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, "離開後要重新配對才能再加入。").FontSize(11).TextColor(pal.warn).Grow(1).Basis(0).MinWidth(0)
+				if p.textButton(c, "leaveNo", "取消", pal.muted, pal.row) {
+					p.set.leaving = false
+				}
+				if p.textButton(c, "leaveYes", "離開群組", pal.danger, pal.dangerBg) {
+					leave()
+				}
+			})
+		}
+		if sh.Err != "" {
+			note(sh.Err, pal.danger)
+		} else if p.Usage != nil && p.Usage.DevicesErr != "" && (in || oneWay) {
+			note(usage.RemoteErrText(p.Usage.DevicesErr), pal.danger)
+		}
+		if oneWay {
+			ui.Row(c.Key("oneway")).Gap(6).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, "目前只有單向連結。升級後，彼此都看得到對方的用量。").FontSize(11).TextColor(pal.muted).Grow(1).Basis(0).MinWidth(0)
+				if p.textButton(c, "onewayStop", "停用", pal.muted, pal.row) && !sh.Busy {
+					leave()
+				}
+				if p.textButton(c, "onewayUp", "升級為群組", pal.accent, pal.accentBg) && !sh.Busy {
+					join()
+				}
+			})
+		}
+		if !in && !oneWay {
+			note("群組裡每台都看得到所有裝置的逐筆用量：時間、agent、模型、token 和費用。不含對話內容、檔案路徑或帳號。", pal.muted)
 			return
 		}
-		if e := p.Usage.DevicesErr; e != "" {
-			ui.Text(c, usage.RemoteErrText(e)).FontSize(11).TextColor(pal.danger)
+		if p.Usage == nil {
+			return
 		}
 		for _, d := range p.Usage.Devices {
 			p.deviceRow(c, d)
 		}
-		p.pairForm(c, p.Usage.Pair)
-		ui.Text(c, "在另一台的 Wren 開啟「分享這台電腦的用量」並建立邀請，再貼到這裡。若兩台同步同一批對話紀錄，用量會重複計算。").FontSize(11).TextColor(pal.muted)
+		if in {
+			p.shareSettings(c, sh)
+			p.pairForm(c, p.Usage.Pair)
+			note("在一台建立邀請，貼到另一台就會雙向加入；任何成員都能邀請新裝置。若兩台同步同一批對話紀錄，用量會重複計算。", pal.muted)
+		}
 	})
-	p.settingsSection(c, "分享用量", func() { p.shareSettings(c) })
 }
-
 func (p *Popup) deviceRow(c *ui.Context, d usage.Device) {
 	pal := p.pal
 	ui.Row(c.Key("dev_"+d.Key)).Gap(6).Padding(5, 8).Radius(9).Background(pal.chip).AlignItems(ui.Center).Children(func() {
@@ -164,7 +243,11 @@ func (p *Popup) deviceRow(c *ui.Context, d usage.Device) {
 			if p.textButton(c, "devKeep", "取消", pal.muted, pal.row) {
 				p.set.deviceRemove = ""
 			}
-			if p.textButton(c, "devDrop", "移除", pal.danger, pal.dangerBg) {
+			drop := "移除"
+			if d.Group {
+				drop = "移出群組"
+			}
+			if p.textButton(c, "devDrop", drop, pal.danger, pal.dangerBg) {
 				p.set.deviceRemove = ""
 				p.Host.RemoveDevice(d.Key)
 			}

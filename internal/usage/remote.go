@@ -77,6 +77,7 @@ type Device struct {
 	Reason         string    // why it failed
 	At             time.Time // when its usage was last read
 	CostIncomplete bool      // it lacked prices for some models
+	Group          bool      // a member of the group, with its messages instead of totals
 	Messages       []WindowMessage
 }
 
@@ -95,6 +96,10 @@ func (d Device) Problem() string {
 		return ""
 	}
 	switch d.State {
+	case "offline":
+		return "離線"
+	case "left":
+		return "已將這台移出群組"
 	case "incompatible":
 		return "版本不相容"
 	case "overLimit":

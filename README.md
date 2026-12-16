@@ -44,7 +44,7 @@ Wren then lives in the tray. **You need** 64-bit Windows 11, 22H2 or newer. The 
 
 - **Plan limits** for Claude, ChatGPT, Antigravity and more: what's left, when it resets, and whether it will last.
 - **Tokens, requests and cost** for today, 7 days or 30 days, by model, provider or agent.
-- **Other devices**: link your other PCs with Wren, or a PC or Mac with [Syrtis](https://github.com/Nanako0129/Syrtis-Windows), and see their usage with this PC's or on its own.
+- **Device group**: link your PCs once, and each shows the usage of all of them, together or one by one. Usage shared from [Syrtis](https://github.com/Nanako0129/Syrtis-Windows) on a PC or Mac can be read too, as totals.
 
 <p align="center">
   <img src="docs/usage.png" alt="Wren's usage view: tokens, requests, cost and cache hit rate for 7 days, the live rate, and a stacked chart split by model" width="760">
@@ -68,7 +68,7 @@ It remembers what you picked, and puts it first next time. Want your Start menu 
 
 ## Your data
 
-Wren has no account and no telemetry. It counts tokens from the logs your agents already keep on your PC. To show plan limits, it uses the logins those agents saved and asks their providers. If you link other devices, it reads their usage totals directly from them. Web searches open in your browser, only when you choose one.
+Wren has no account and no telemetry. It counts tokens from the logs your agents already keep on your PC. To show plan limits, it uses the logins those agents saved and asks their providers. If you put PCs in a device group, they send each other, directly and encrypted, the time, agent, model, tokens and cost of each message, never conversations, file paths or accounts, and each keeps a copy. Web searches open in your browser, only when you choose one.
 
 ## How it works
 

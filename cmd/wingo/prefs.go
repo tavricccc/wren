@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo"
 
 	"wingo/internal/popup"
+	"wingo/internal/settings"
 	"wingo/internal/usage"
 )
 
@@ -24,6 +25,7 @@ func (a *app) dataConfig() usage.DataConfig {
 		CursorQuota:       a.prefs.CursorQuota,
 		Devices:           a.prefs.Devices,
 		Share:             a.prefs.Share,
+		Dir:               settings.Dir(),
 	}
 }
 
@@ -120,6 +122,7 @@ func (a *app) makeSettingsHost() *popup.SettingsHost {
 		RemoveDevice: func(key string) { a.usageSvc.RemoveDevice(key) },
 
 		SetSharing:      func(on bool) { a.usageSvc.SetSharing(on) },
+		LeaveGroup:      func() { a.usageSvc.LeaveGroup() },
 		SetShareAddress: func(ip string) { a.usageSvc.SetShareAddress(ip) },
 		CreateInvite: func() {
 			a.usageSvc.CreateInvite(func(url string) {
