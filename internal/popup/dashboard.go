@@ -290,7 +290,7 @@ func (d *Dashboard) liveTile(c *ui.Context, l usage.DashLive) {
 			ui.Box(c).Size(8, 8).Radius(4).Background(dot)
 			title := "即時"
 			if d.Usage != nil && len(d.Usage.Devices) > 0 {
-				title = "即時 · 這台電腦"
+				title = "本機即時"
 			}
 			ui.Text(c, title).FontSize(13).TextColor(p.muted).SingleLine()
 			ui.Spacer(c)
