@@ -6,6 +6,7 @@ import (
 	"runtime"
 	"sync"
 	"time"
+	"unsafe"
 
 	"golang.org/x/sys/windows"
 
@@ -32,9 +33,8 @@ type cpuTemp struct {
 func openCPUTemp() (*cpuTemp, error) {
 	// a module's main() refuses the wrong vendor, so try both
 	if m, err := pawnio.Load(amdModule); err == nil {
-		name, _ := windows.UTF16PtrFromString(`Global\Access_PCI`)
-		mu, err := windows.CreateMutex(nil, false, name)
-		if err != nil && !errors.Is(err, windows.ERROR_ALREADY_EXISTS) { // another monitor made it
+		mu, err := openSharedMutex(`Global\Access_PCI`)
+		if err != nil {
 			m.Close()
 			return nil, err
 		}
@@ -55,6 +55,34 @@ func openCPUTemp() (*cpuTemp, error) {
 		t.tjMax = 100
 	}
 	return t, nil
+}
+
+// Everyone gets full access, as the other monitors grant on these mutexes.
+// SYSTEM's default DACL would lock out even administrators, because
+// CreateMutex on an existing mutex asks for MUTEX_ALL_ACCESS.
+const sharedMutexSDDL = "D:(A;;0x1f0001;;;WD)"
+
+// openSharedMutex opens a mutex other monitors use too, or makes it.
+func openSharedMutex(name string) (windows.Handle, error) {
+	n, err := windows.UTF16PtrFromString(name)
+	if err != nil {
+		return 0, err
+	}
+	sd, err := windows.SecurityDescriptorFromString(sharedMutexSDDL)
+	if err != nil {
+		return 0, err
+	}
+	sa := &windows.SecurityAttributes{SecurityDescriptor: sd}
+	sa.Length = uint32(unsafe.Sizeof(*sa))
+	h, err := windows.CreateMutex(sa, false, n)
+	if errors.Is(err, windows.ERROR_ACCESS_DENIED) {
+		// it exists with a tighter DACL; waiting only needs SYNCHRONIZE
+		return windows.OpenMutex(windows.SYNCHRONIZE, false, n)
+	}
+	if err != nil && !errors.Is(err, windows.ERROR_ALREADY_EXISTS) {
+		return 0, err
+	}
+	return h, nil
 }
 
 // read returns °C.
