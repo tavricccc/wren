@@ -54,6 +54,10 @@ type Settings struct {
 	AntigravityIDE bool `json:"antigravityIDE,omitempty"`
 	// CursorQuota shows Cursor plan usage read from the Cursor app's login.
 	CursorQuota bool `json:"cursorQuota,omitempty"`
+	// Devices reads the usage of other devices paired with this PC.
+	Devices bool `json:"devices,omitempty"`
+	// Share lets paired devices read this PC's usage.
+	Share bool `json:"share,omitempty"`
 	// DashRange remembers the last selected period in usage analytics (0=today, 1=7d, 2=30d).
 	DashRange int `json:"dashRange,omitempty"`
 }
@@ -61,7 +65,8 @@ type Settings struct {
 // DefaultHotkey opens the launcher unless the user chose another.
 const DefaultHotkey = "Alt+Space"
 
-func dir() string {
+// Dir is the folder of Wren's files.
+func Dir() string {
 	d, err := os.UserConfigDir()
 	if err != nil {
 		d = "."
@@ -70,7 +75,7 @@ func dir() string {
 }
 
 func path() string {
-	return filepath.Join(dir(), "settings.json")
+	return filepath.Join(Dir(), "settings.json")
 }
 
 // Migrate copies user data (settings.json, usage.json, memory.json) from the

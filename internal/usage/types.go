@@ -337,6 +337,21 @@ type WindowMessage struct {
 	Reasoning   int64   `json:"reasoning"`
 	Cost        float64 `json:"cost"`
 	IsTurnStart bool    `json:"isTurnStart"`
+
+	// A rollup stands for Count messages of another device, see remoteMessages.
+	Rollup    bool `json:"-"`
+	Count     int  `json:"-"`
+	Turns     int  `json:"-"`
+	Estimated bool `json:"-"` // its hour's split between models is a fit
+	Unpriced  bool `json:"-"`
+}
+
+// Requests is how many messages m stands for.
+func (m WindowMessage) Requests() int {
+	if m.Rollup {
+		return m.Count
+	}
+	return 1
 }
 
 func (m WindowMessage) Tokens() int64 {

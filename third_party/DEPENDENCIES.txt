@@ -1,7 +1,7 @@
 Wren's compiled-in dependencies and their licenses.
 Written by build/notices.py; do not edit.
 
-Go standard library go1.27.4
+Go standard library go1.27.5
     BSD-3-Clause; https://go.dev
     text: [1]
 github.com/ebitengine/purego v0.11.1
@@ -513,7 +513,7 @@ zstd-sys v2.0.16+zstd.1.5.7
     text: [125], [72], [126], [124]
 
 ==============================================================================
-[1] Go standard library go1.27.4, golang.org/x/image v0.46.0, golang.org/x/net v0.59.0, golang.org/x/sys v0.50.0, golang.org/x/text v0.43.0
+[1] Go standard library go1.27.5, golang.org/x/image v0.46.0, golang.org/x/net v0.59.0, golang.org/x/sys v0.50.0, golang.org/x/text v0.43.0
 ==============================================================================
 
 Copyright 2009 The Go Authors.
