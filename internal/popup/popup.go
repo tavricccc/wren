@@ -49,6 +49,8 @@ type Popup struct {
 	Look
 
 	expanded bool
+	grown    bool   // expanded by the usage tab alone, so leaving it collapses
+	back     int    // the page the usage tab was opened from
 	ew       Spring // the panel's width, between Width and FullWidth
 	panelAt  ui.Rect
 
@@ -121,14 +123,15 @@ func (p *Popup) Reset() {
 func (p *Popup) Expanded() bool { return p.expanded }
 
 // SetExpanded expands or collapses the panel; jump skips the animation,
-// for a panel opening.
+// for a panel opening. Collapsing on the usage page, which needs the room,
+// goes back to the page before it.
 func (p *Popup) SetExpanded(on, jump bool) {
 	if on == p.expanded && !jump {
 		return
 	}
-	p.expanded = on
+	p.expanded, p.grown = on, false
 	if !on && p.view == viewUsage {
-		p.view = 1
+		p.view = p.back
 	}
 	w := float64(Width)
 	if on {
@@ -174,10 +177,9 @@ func (p *Popup) View(c *ui.Context) {
 		}
 	}
 	if !p.inSettings {
-		order := p.tabOrder()
 		for i, k := range []ui.Key{ui.Key1, ui.Key2, ui.Key3, ui.Key4, ui.Key5} {
-			if c.Shortcut(ui.Ctrl, k) && i < len(order) {
-				p.view, p.hasSel, p.appSel = order[i], false, ""
+			if c.Shortcut(ui.Ctrl, k) && i < len(tabOrder) {
+				p.pickTab(tabOrder[i])
 			}
 		}
 		if (p.view == 1 || p.view == viewUsage) && c.Shortcut(ui.Ctrl, ui.KeyR) && p.OnUsageRefresh != nil {
@@ -630,18 +632,13 @@ func (p *Popup) drive(c *ui.Context, d sys.Drive) {
 	})
 }
 
-// views are the pages by number; viewUsage shows only expanded.
+// views are the pages by number; picking viewUsage expands the panel.
 var views = []string{"監控", "額度", "Agents", "Ports", "用量"}
 
 const viewUsage = 4
 
 // tabOrder is the pages in the tabs, by number.
-func (p *Popup) tabOrder() []int {
-	if p.expanded {
-		return []int{0, 1, viewUsage, 2, 3}
-	}
-	return []int{0, 1, 2, 3}
-}
+var tabOrder = []int{0, 1, viewUsage, 2, 3}
 
 // header is the tabs, the filter and the settings button.
 func (p *Popup) header(c *ui.Context) {
@@ -698,7 +695,7 @@ func (p *Popup) filterBox(c *ui.Context) {
 	})
 }
 
-// tabs are the four pills, the active one a shape sliding under them.
+// tabs are the pills, the active one a shape sliding under them.
 func (p *Popup) tabs(c *ui.Context) {
 	pal := p.pal
 	n, ports := 0, 0
@@ -717,19 +714,24 @@ func (p *Popup) tabs(c *ui.Context) {
 	if p.Data == nil {
 		counts[2], counts[3] = "", ""
 	}
-	order := p.tabOrder()
-	sel := slices.Index(order, p.view)
-	i := segControl(c, "tabs", pal, segStyle{W: float32(105 * len(order)), H: 40, Pad: 4, Gap: 2, Radius: 13, Equal: true}, len(order), sel,
+	sel := slices.Index(tabOrder, p.view)
+	i := segControl(c, "tabs", pal, segStyle{W: float32(105 * len(tabOrder)), H: 40, Pad: 4, Gap: 2, Radius: 13, Equal: true}, len(tabOrder), sel,
 		func(i int, active, hov bool) {
-			v := order[i]
+			v := tabOrder[i]
 			segText(c, pal, views[v], 13, active, hov)
 			if counts[v] != "" {
 				ui.Text(c, counts[v]).FontFeatures("tnum").FontSize(11.5).TextColor(pal.faint).SingleLine()
 			}
 		})
 	if i >= 0 {
-		p.view, p.hasSel, p.appSel = order[i], false, ""
+		p.pickTab(tabOrder[i])
 	}
+}
+
+// pickTab goes to a page from the tabs, dropping what was selected.
+func (p *Popup) pickTab(view int) {
+	p.hasSel, p.appSel = false, ""
+	p.SetView(view, false)
 }
 
 // openFolder shows a path in Explorer.
@@ -740,10 +742,26 @@ func openFolder(dir string) {
 	_ = exec.Command("explorer.exe", filepath.Clean(dir)).Start()
 }
 
-// SetView picks the page: 0 monitor, 1 limits, 2 agents, 3 ports, 4 usage
-// (expanded only).
-func (p *Popup) SetView(view int) {
-	p.view = max(0, min(view, len(views)-1))
+// SetView picks the page: 0 monitor, 1 limits, 2 agents, 3 ports, 4 usage.
+// The usage page expands a collapsed panel, and leaving it collapses the
+// panel again unless the user expanded it; jump skips the animation.
+func (p *Popup) SetView(view int, jump bool) {
+	view = max(0, min(view, len(views)-1))
+	if view == p.view {
+		return
+	}
+	was := p.view
+	p.view = view
+	switch {
+	case view == viewUsage:
+		p.back = was
+		if !p.expanded {
+			p.SetExpanded(true, jump)
+			p.grown = true
+		}
+	case was == viewUsage && p.grown:
+		p.SetExpanded(false, jump)
+	}
 }
 
 // SelectName selects the first process whose short name is name, for

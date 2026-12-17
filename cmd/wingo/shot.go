@@ -40,7 +40,7 @@ func (a *app) maybeShot() {
 				})
 			default:
 				a.togglePopup()
-				a.pop.SetView(envInt("WINGO_VIEW", 1) - 1)
+				a.panel.Update(func() { a.pop.SetView(envInt("WINGO_VIEW", 1)-1, true) })
 				a.pop.SetSort(envInt("WINGO_SORT", 1) - 1)
 				if os.Getenv("WINGO_EXPAND") != "" {
 					a.panel.Update(func() { a.pop.SetExpanded(true, true) })

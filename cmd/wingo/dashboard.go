@@ -7,16 +7,14 @@ package main
 func (a *app) showUsage() {
 	if a.pmo.visible() {
 		a.panel.Update(func() {
-			a.pop.SetExpanded(true, false)
-			a.pop.SetView(4)
+			a.pop.SetView(4, false)
 		})
 		a.pmo.show()
 		return
 	}
 	a.showPopup()
 	a.panel.Update(func() {
-		a.pop.SetExpanded(true, true)
-		a.pop.SetView(4)
+		a.pop.SetView(4, true)
 	})
 }
 

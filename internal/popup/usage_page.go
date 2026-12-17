@@ -11,7 +11,7 @@ import (
 	"wingo/internal/usage"
 )
 
-// The usage tab shows the subscriptions' limits; the dashboard window holds
+// The usage tab shows the subscriptions' limits; the dashboard page holds
 // the rest of the usage.
 
 func (p *Popup) paceMode() usage.PaceMode {
@@ -31,7 +31,7 @@ func (p *Popup) quotaShowUsed() bool {
 }
 
 // usageTools take the filter's place in the header on the usage tab: the
-// live rate, the dashboard and refresh.
+// live rate and refresh.
 func (p *Popup) usageTools(c *ui.Context) {
 	pal := p.pal
 	snap := p.Usage
@@ -44,22 +44,6 @@ func (p *Popup) usageTools(c *ui.Context) {
 	}
 	ui.Box(c).Size(7, 7).Radius(4).Background(dot)
 	ui.Text(c, usage.FormatRate(snap.TokensPerMin)).FontFeatures("tnum").FontSize(12.5).FontWeight(500).SingleLine().MarginRight(4)
-
-	if !p.expanded {
-		dash := ui.Row(c.Key("udash")).Height(40).Gap(7).PaddingX(14).Radius(12).Background(pal.card).Border(1, pal.cardBorder).
-			AlignItems(ui.Center).Cursor(ui.CursorPointer)
-		if dash.Hovered() {
-			dash.Background(pal.rowSel)
-		}
-		dash.Children(func() {
-			ui.Icon(c, svgChart).Size(15, 15).TextColor(pal.muted)
-			ui.Text(c, "用量分析").FontSize(12.5).FontWeight(500).SingleLine()
-		})
-		if dash.Clicked() {
-			p.SetExpanded(true, false)
-			p.view = viewUsage
-		}
-	}
 
 	tip := "重新整理 (Ctrl+R)"
 	if !snap.ReportsAt.IsZero() {
