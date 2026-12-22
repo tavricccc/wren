@@ -28,7 +28,11 @@ func (a *app) dataConfig() usage.DataConfig {
 
 func (a *app) makeSettingsHost() *popup.SettingsHost {
 	return &popup.SettingsHost{
-		Prefs: &a.prefs,
+		Prefs:         &a.prefs,
+		Version:       mygo.App.Version(),
+		CheckUpdate:   a.checkUpdate,
+		InstallUpdate: a.installUpdate,
+		OpenURL:       func(url string) { _ = mygo.Shell.OpenExternal(url) },
 		Save: func() {
 			a.savePrefs()
 			a.restyle()

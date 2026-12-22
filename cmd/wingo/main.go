@@ -19,6 +19,7 @@ import (
 	"wingo/internal/monitor"
 	"wingo/internal/popup"
 	"wingo/internal/settings"
+	"wingo/internal/update"
 	"wingo/internal/usage"
 	"wingo/internal/winkey"
 )
@@ -31,6 +32,7 @@ type app struct {
 
 	usageSvc  *usage.Service
 	usageSnap *usage.Snapshot
+	updates   *update.Service
 
 	quitting   bool
 	dialogOpen bool
@@ -287,6 +289,7 @@ func (a *app) ready() {
 	})
 	mygo.App.OnWillQuit(func(*mygo.QuitEvent) { a.tray.Destroy() })
 	a.startWarmup()
+	a.startUpdates()
 	a.maybeShot()
 
 	stop := make(chan struct{})

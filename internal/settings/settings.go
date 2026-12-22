@@ -36,6 +36,9 @@ type Settings struct {
 	// Theme is "light", "dark", or "" to follow the system.
 	Theme string `json:"theme,omitempty"`
 
+	// NoUpdateCheck stops looking for a new version each day.
+	NoUpdateCheck bool `json:"noUpdateCheck,omitempty"`
+
 	// Usage / Agent data preferences.
 	// AgentDirs maps agent spec id -> overridden directory path (empty = default).
 	AgentDirs map[string]string `json:"agentDirs,omitempty"`

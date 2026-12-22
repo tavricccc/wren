@@ -18,6 +18,7 @@ import (
 	"wingo/internal/monitor"
 	"wingo/internal/proc"
 	"wingo/internal/sys"
+	"wingo/internal/update"
 	"wingo/internal/usage"
 )
 
@@ -37,6 +38,7 @@ type Popup struct {
 	Data           *monitor.Data
 	Usage          *usage.Snapshot
 	Host           *SettingsHost
+	Update         update.Status
 	Close          func()
 	Post           func(func()) // runs fn on the main thread and redraws
 	OnUsageRefresh func()

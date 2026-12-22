@@ -67,7 +67,7 @@ It remembers what you picked, and puts it first next time. Want your Start menu 
 
 ## Your data
 
-Wren has no account and no telemetry. It counts tokens from the logs your agents already keep on your PC. If you put PCs in a device group, they send each other, directly and encrypted, the time, agent, model, tokens and cost of each message, never conversations, file paths or accounts, and each keeps a copy. Web searches open in your browser, only when you choose one.
+Wren has no account and no telemetry. It counts tokens from the logs your agents already keep on your PC. If you put PCs in a device group, they send each other, directly and encrypted, the time, agent, model, tokens and cost of each message, never conversations, file paths or accounts, and each keeps a copy. Once a day it asks GitHub for a newer version, which you can turn off. Web searches open in your browser, only when you choose one.
 
 ## How it works
 

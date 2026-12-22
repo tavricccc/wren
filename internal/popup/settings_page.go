@@ -31,6 +31,10 @@ type SettingsHost struct {
 	SetLauncher       func(on bool)
 	PickFolder        func(title, initial string, done func(path string))
 	ApplyAgentData    func()
+	Version           string
+	CheckUpdate       func()
+	InstallUpdate     func() // quits to install
+	OpenURL           func(url string)
 	ValidateClaudeDir func(candidate string, existing []string, done func(reason string))
 
 	// Linking other devices; the progress comes back in the usage snapshot.
@@ -180,6 +184,8 @@ func (p *Popup) settingsPage(c *ui.Context) {
 	})
 
 	ui.Scroll(c.Key("settingsScroll")).Grow(1).Basis(0).MinHeight(0).MarginX(-8).PaddingX(8).ScrollbarInsets(0, 2).Gap(8).Children(func() {
+		p.updateSection(c)
+
 		// Card 1: 外觀與顯示
 		p.settingsSection(c, "外觀與顯示", func() {
 			p.settingRow(c, "外觀", func() {
