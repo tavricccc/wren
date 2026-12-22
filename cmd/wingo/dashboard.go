@@ -1,5 +1,7 @@
 package main
 
+import "wingo/internal/popup"
+
 // The usage page: the popup expanded on its usage tab.
 
 // showUsage opens the popup expanded on the usage page, or expands it there
@@ -7,21 +9,22 @@ package main
 func (a *app) showUsage() {
 	if a.pmo.visible() {
 		a.panel.Update(func() {
-			a.pop.SetView(4, false)
+			a.pop.SetView(popup.ViewUsage, false)
 		})
 		a.pmo.show()
 		return
 	}
 	a.showPopup()
 	a.panel.Update(func() {
-		a.pop.SetView(4, true)
+		a.pop.SetView(popup.ViewUsage, true)
 	})
 }
 
-// syncUsageShown has the usage service fetch the usage page's messages
-// while the page can show: the popup open and expanded.
+// syncUsageShown has the usage service read the agents' logs only while the
+// usage page shows.
 func (a *app) syncUsageShown() {
 	if a.usageSvc != nil {
-		a.usageSvc.SetShown("dashboard", a.pmo.visible() && a.pop.Expanded())
+		open := a.pmo.visible()
+		a.usageSvc.SetShown(open, open && a.pop.UsageShown())
 	}
 }

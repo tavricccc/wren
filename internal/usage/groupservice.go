@@ -19,12 +19,7 @@ func (s *Service) newGroup(dir string) *group {
 		file = filepath.Join(dir, "group.json.gz")
 	}
 	scan := func() ([]WindowMessage, error) {
-		now := time.Now()
-		wu, err := WindowUsageFetch("", now.AddDate(0, 0, -DashDays).UnixMilli(), now.UnixMilli())
-		if err != nil {
-			return nil, err
-		}
-		return wu.Messages, nil
+		return readLog(time.Now(), false)
 	}
 	return newGroup(engineSelf, scan, file, s.groupChanged)
 }
@@ -32,7 +27,7 @@ func (s *Service) newGroup(dir string) *group {
 func (s *Service) inGroup() (in, watched bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.cfg.Devices && s.cfg.Share, s.visible
+	return s.cfg.Devices && s.cfg.Share, s.dash
 }
 
 func (s *Service) groupLoop() {
@@ -192,24 +187,4 @@ func DevicesLive(devs []Device, now time.Time) []WindowMessage {
 		}
 	}
 	return out
-}
-
-// DevicesToday is what other devices used since midnight.
-func DevicesToday(devs []Device, now time.Time) DashCell {
-	var c DashCell
-	for _, d := range devs {
-		for _, m := range recent(d.Messages, time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location()).UnixMilli()) {
-			c.add(m)
-		}
-	}
-	return c
-}
-
-// DevicesPerMin is how many tokens the group's members used in the last minute.
-func DevicesPerMin(devs []Device, now time.Time) float64 {
-	n := 0.0
-	for _, m := range recent(DevicesLive(devs, now), now.Add(-time.Minute).UnixMilli()) {
-		n += float64(m.Tokens())
-	}
-	return n
 }

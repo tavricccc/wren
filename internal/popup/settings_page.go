@@ -253,27 +253,6 @@ func (p *Popup) settingsPage(c *ui.Context) {
 					p.Host.Save()
 				}
 			})
-
-			p.settingRow(c, "額度條", func() {
-				sel := 0
-				if prefs.QuotaUsed {
-					sel = 1
-				}
-				if p.pillSegment(c, "qdir", []string{"剩餘", "已用"}, &sel) {
-					prefs.QuotaUsed = sel == 1
-					p.Host.Save()
-				}
-			})
-
-			p.settingRow(c, "額度配速", func() {
-				modes := []string{"historical", "linear", "off"}
-				labels := []string{"歷史", "線性", "關閉"}
-				sel := max(0, slices.Index(modes, prefs.PaceMode))
-				if p.pillSegment(c, "pace", labels, &sel) {
-					prefs.PaceMode = modes[sel]
-					p.Host.Save()
-				}
-			})
 		})
 
 		// Card 2: 系統與啟動器
@@ -340,32 +319,6 @@ func (p *Popup) settingsPage(c *ui.Context) {
 			}
 		})
 
-		// Card: quota sources beyond the defaults
-		p.settingsSection(c, "額度來源", func() {
-			p.settingRow(c, "Cursor", func() {
-				on := prefs.CursorQuota
-				if ui.Switch(c.Key("curQSw"), &on).Changed() {
-					prefs.CursorQuota = on
-					p.commitAgentData("已更新額度設定")
-				}
-			})
-			p.settingRow(c, "Antigravity：讀取執行中的 IDE", func() {
-				on := prefs.AntigravityIDE
-				if ui.Switch(c.Key("agIdeSw"), &on).Changed() {
-					prefs.AntigravityIDE = on
-					p.commitAgentData("已更新額度設定")
-				}
-			})
-			p.settingRow(c, "Antigravity：OAuth 直連 Google", func() {
-				on := prefs.AntigravityRemote
-				if ui.Switch(c.Key("agRemSw"), &on).Changed() {
-					prefs.AntigravityRemote = on
-					p.commitAgentData("已更新額度設定")
-				}
-			})
-			ui.Text(c, "Antigravity 預設只用 agy CLI 查詢；另外兩條路線使用內部介面，Google 條款寫明可能導致帳號停權。").FontSize(11).TextColor(pal.muted)
-		})
-
 		p.devicesSection(c)
 
 		// Card 4: Extra scan directories (TOKSCALE_EXTRA_DIRS)
@@ -407,7 +360,7 @@ func (p *Popup) settingsPage(c *ui.Context) {
 
 		// Card 5: Extra Claude accounts (CLAUDE_CONFIG_DIR)
 		p.settingsSection(c, "額外 Claude 帳號", func() {
-			ui.Text(c, "CLAUDE_CONFIG_DIR 目錄，每個帳號各自顯示一張額度卡與掃描紀錄").FontSize(11).TextColor(pal.muted)
+			ui.Text(c, "CLAUDE_CONFIG_DIR 目錄，每個帳號的紀錄都會一起掃描").FontSize(11).TextColor(pal.muted)
 			for i, dir := range prefs.ClaudeConfigDirs {
 				p.claudeDirItemRow(c, i, dir)
 			}
@@ -650,12 +603,9 @@ func (p *Popup) currentDataConfig() usage.DataConfig {
 		extra[i] = usage.ExtraDir{Client: e.Client, Path: e.Path}
 	}
 	return usage.DataConfig{
-		AgentDirs:         pr.AgentDirs,
-		ExtraDirs:         extra,
-		ClaudeConfigDir:   pr.ClaudeConfigDirs,
-		AntigravityRemote: pr.AntigravityRemote,
-		AntigravityIDE:    pr.AntigravityIDE,
-		CursorQuota:       pr.CursorQuota,
+		AgentDirs:       pr.AgentDirs,
+		ExtraDirs:       extra,
+		ClaudeConfigDir: pr.ClaudeConfigDirs,
 	}
 }
 

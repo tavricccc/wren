@@ -1,5 +1,8 @@
 # Plan: agent usage (Syrtis core)
 
+Subscription quota was built from this plan and later removed; the parts about
+it in sections 2 and 3 are history. Section 1 describes what is used today.
+
 Goal: token usage, cost and subscription quota for every coding agent, inside the
 existing popup. The parsing core comes from
 [Syrtis-Windows](https://github.com/Nanako0129/Syrtis-Windows) (MIT, which vendors
@@ -24,19 +27,14 @@ Thin wrapper over the exports we use, plus typed structs for their JSON:
 
 | Export | Use |
 |---|---|
-| `tb_tokens_per_min` | live rate in the header |
-| `tb_graph` / `tb_refresh_graph` | daily stacked bars (by model / by agent) |
-| `tb_model_report` | Models lens |
-| `tb_agents_report` | sub-agents by cost |
-| `tb_hourly_report` | Hourly lens |
-| `tb_agent_usage` | OAuth quota cards (claude, codex, antigravity, copilot, grok) |
-| `tb_quota_history`, `tb_window_usage` | Quota lens: daily by subscription, past windows |
+| `tb_window_usage` | the messages of the last 30 days: the usage page and the device group |
 | `tb_set_claude_config_dirs`, `tb_validate_claude_config_dir` | extra Claude accounts |
 | `tb_set_extra_scan_paths` | extra Claude scan roots |
 
 Calls block, so they run on a background goroutine that publishes snapshots to
-the UI: rate every 10 s, reports every 30 s (engine caches ≤30 s), quota every
-5 min and on popup open. Only while the popup is visible, except quota.
+the UI. The log is read every 35 s, only while the usage page shows; a device
+group also reads it for its members. The engine keeps one scan by its exact
+start time, so all reads start from the same midnight (`readLog`).
 
 ## 2. Settings inside the popup
 

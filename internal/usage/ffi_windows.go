@@ -24,25 +24,12 @@ var (
 	dllErr  error
 	dllPath string
 
-	procFree                     *windows.LazyProc
-	procProbe                    *windows.LazyProc
-	procTokensPerMin             *windows.LazyProc
-	procUsageTrace               *windows.LazyProc
-	procGraph                    *windows.LazyProc
-	procRefreshGraph             *windows.LazyProc
-	procModelReport              *windows.LazyProc
-	procAgentsReport             *windows.LazyProc
-	procHourlyReport             *windows.LazyProc
-	procAgentUsage               *windows.LazyProc
-	procQuotaHistory             *windows.LazyProc
-	procWindowUsage              *windows.LazyProc
-	procSetClaudeConfigDirs      *windows.LazyProc
-	procValidateClaudeConfigDir  *windows.LazyProc
-	procSetExtraScanPaths        *windows.LazyProc
-	procSetKeychainConsent       *windows.LazyProc
-	procSetAntigravityRemoteFall *windows.LazyProc
-	procSetAntigravityLocalIDE   *windows.LazyProc
-	procSetCursorQuota           *windows.LazyProc
+	procFree                    *windows.LazyProc
+	procProbe                   *windows.LazyProc
+	procWindowUsage             *windows.LazyProc
+	procSetClaudeConfigDirs     *windows.LazyProc
+	procValidateClaudeConfigDir *windows.LazyProc
+	procSetExtraScanPaths       *windows.LazyProc
 )
 
 // ErrUnavailable means tb_core_ffi.dll could not be located or loaded.
@@ -97,23 +84,10 @@ func initDLL() error {
 		}
 		procFree = dll.NewProc("tb_free")
 		procProbe = dll.NewProc("tb_probe")
-		procTokensPerMin = dll.NewProc("tb_tokens_per_min")
-		procUsageTrace = dll.NewProc("tb_usage_trace")
-		procGraph = dll.NewProc("tb_graph")
-		procRefreshGraph = dll.NewProc("tb_refresh_graph")
-		procModelReport = dll.NewProc("tb_model_report")
-		procAgentsReport = dll.NewProc("tb_agents_report")
-		procHourlyReport = dll.NewProc("tb_hourly_report")
-		procAgentUsage = dll.NewProc("tb_agent_usage")
-		procQuotaHistory = dll.NewProc("tb_quota_history")
 		procWindowUsage = dll.NewProc("tb_window_usage")
 		procSetClaudeConfigDirs = dll.NewProc("tb_set_claude_config_dirs")
 		procValidateClaudeConfigDir = dll.NewProc("tb_validate_claude_config_dir")
 		procSetExtraScanPaths = dll.NewProc("tb_set_extra_scan_paths")
-		procSetKeychainConsent = dll.NewProc("tb_set_keychain_consent")
-		procSetAntigravityRemoteFall = dll.NewProc("tb_set_antigravity_remote_fallback")
-		procSetAntigravityLocalIDE = dll.NewProc("tb_set_antigravity_local_ide_rpc")
-		procSetCursorQuota = dll.NewProc("tb_set_cursor_quota")
 	})
 	return dllErr
 }
@@ -204,116 +178,6 @@ func Probe() (ProbeResult, error) {
 	return out, nil
 }
 
-// TokensPerMin returns the 10-minute trailing token rate.
-func TokensPerMin() (float64, error) {
-	if err := initDLL(); err != nil {
-		return 0, err
-	}
-	r, _, _ := procTokensPerMin.Call()
-	p, err := decodeEnvelope[TokensPerMinPayload](takeCString(r))
-	return p.TokensPerMin, err
-}
-
-// UsageTrace returns live trace buckets over the trailing windowSecs.
-func UsageTrace(windowSecs int64) ([]TraceBucket, error) {
-	if err := initDLL(); err != nil {
-		return nil, err
-	}
-	r, _, _ := procUsageTrace.Call(uintptr(windowSecs))
-	return decodeEnvelope[[]TraceBucket](takeCString(r))
-}
-
-// Graph returns the contribution graph for year ("" for all time).
-// When refresh is true, calls tb_refresh_graph to bypass the 30s cache.
-func Graph(year string, refresh bool) (*UsagePayload, error) {
-	if err := initDLL(); err != nil {
-		return nil, err
-	}
-	yb, yp := cstr(year)
-	proc := procGraph
-	if refresh {
-		proc = procRefreshGraph
-	}
-	r, _, _ := proc.Call(yp)
-	runtime.KeepAlive(yb)
-	p, err := decodeEnvelope[UsagePayload](takeCString(r))
-	if err != nil {
-		return nil, err
-	}
-	return &p, nil
-}
-
-// ModelReportFetch returns the per-model report for year ("" for all time).
-func ModelReportFetch(year string) (*ModelReport, error) {
-	if err := initDLL(); err != nil {
-		return nil, err
-	}
-	yb, yp := cstr(year)
-	r, _, _ := procModelReport.Call(yp)
-	runtime.KeepAlive(yb)
-	p, err := decodeEnvelope[ModelReport](takeCString(r))
-	if err != nil {
-		return nil, err
-	}
-	return &p, nil
-}
-
-// AgentsReportFetch returns sub-agents by cost for year and optional client filter.
-func AgentsReportFetch(year string, clients []string) (*AgentsReport, error) {
-	if err := initDLL(); err != nil {
-		return nil, err
-	}
-	yb, yp := cstr(year)
-	cb, cp := cstr(strings.Join(clients, ","))
-	r, _, _ := procAgentsReport.Call(yp, cp)
-	runtime.KeepAlive(yb)
-	runtime.KeepAlive(cb)
-	p, err := decodeEnvelope[AgentsReport](takeCString(r))
-	if err != nil {
-		return nil, err
-	}
-	return &p, nil
-}
-
-// HourlyReportFetch returns per-hour buckets for year and optional client filter.
-func HourlyReportFetch(year string, clients []string) (*HourlyReport, error) {
-	if err := initDLL(); err != nil {
-		return nil, err
-	}
-	yb, yp := cstr(year)
-	cb, cp := cstr(strings.Join(clients, ","))
-	r, _, _ := procHourlyReport.Call(yp, cp)
-	runtime.KeepAlive(yb)
-	runtime.KeepAlive(cb)
-	p, err := decodeEnvelope[HourlyReport](takeCString(r))
-	if err != nil {
-		return nil, err
-	}
-	return &p, nil
-}
-
-// AgentUsageFetch fetches OAuth quota cards (network-bound; call off UI thread).
-func AgentUsageFetch() (*AgentUsagePayload, error) {
-	if err := initDLL(); err != nil {
-		return nil, err
-	}
-	r, _, _ := procAgentUsage.Call()
-	p, err := decodeEnvelope[AgentUsagePayload](takeCString(r))
-	if err != nil {
-		return nil, err
-	}
-	return &p, nil
-}
-
-// QuotaHistoryFetch returns persisted quota pace history series.
-func QuotaHistoryFetch() ([]QuotaHistorySeries, error) {
-	if err := initDLL(); err != nil {
-		return nil, err
-	}
-	r, _, _ := procQuotaHistory.Call()
-	return decodeEnvelope[[]QuotaHistorySeries](takeCString(r))
-}
-
 // WindowUsageFetch returns raw messages in [fromMs, untilMs) for the primary
 // Claude account (accountKey == "") or a registered extra Claude config dir.
 func WindowUsageFetch(accountKey string, fromMs, untilMs int64) (*WindowUsage, error) {
@@ -396,59 +260,4 @@ func SetExtraScanPaths(paths map[string][]string) (RootsResult, error) {
 	r, _, _ := procSetExtraScanPaths.Call(jp)
 	runtime.KeepAlive(jb)
 	return decodeEnvelope[RootsResult](takeCString(r))
-}
-
-// SetKeychainConsent updates credential read grants (e.g. {"grok-bot": true}).
-func SetKeychainConsent(grants map[string]bool) error {
-	if err := initDLL(); err != nil {
-		return err
-	}
-	if grants == nil {
-		grants = map[string]bool{}
-	}
-	raw, err := json.Marshal(grants)
-	if err != nil {
-		return err
-	}
-	jb, jp := cstrNonNull(string(raw))
-	r, _, _ := procSetKeychainConsent.Call(jp)
-	runtime.KeepAlive(jb)
-	_, err = decodeEnvelope[json.RawMessage](takeCString(r))
-	return err
-}
-
-// SetAntigravityRemoteFallback allows or forbids the primary Antigravity
-// card's OAuth routes (Tier 2): oauth_creds.json, token refresh and Google's
-// Code Assist endpoints. The agy CLI route (Tier 0) is never gated.
-func SetAntigravityRemoteFallback(allowed bool) error {
-	return setFlag(procSetAntigravityRemoteFall, "allowed", allowed)
-}
-
-// SetAntigravityLocalIDE allows or forbids the primary Antigravity card's
-// local IDE route (Tier 1): the running IDE's loopback language-server RPC,
-// tried before agy while on.
-func SetAntigravityLocalIDE(allowed bool) error {
-	return setFlag(procSetAntigravityLocalIDE, "allowed", allowed)
-}
-
-// SetCursorQuota turns the Cursor quota provider on or off. The engine keeps
-// it in memory only, off at every launch.
-func SetCursorQuota(enabled bool) error {
-	return setFlag(procSetCursorQuota, "enabled", enabled)
-}
-
-// setFlag calls a one-bool setter export with {"<field>":bool}.
-func setFlag(proc *windows.LazyProc, field string, on bool) error {
-	if err := initDLL(); err != nil {
-		return err
-	}
-	raw, err := json.Marshal(map[string]bool{field: on})
-	if err != nil {
-		return err
-	}
-	jb, jp := cstrNonNull(string(raw))
-	r, _, _ := proc.Call(jp)
-	runtime.KeepAlive(jb)
-	_, err = decodeEnvelope[json.RawMessage](takeCString(r))
-	return err
 }

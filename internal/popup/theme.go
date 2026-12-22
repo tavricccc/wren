@@ -215,12 +215,11 @@ func (p *palette) ramp(v, calm, busy, hot float64) ui.Color {
 }
 
 // The thresholds of each reading.
-func (p *palette) load(pct float64) ui.Color      { return p.ramp(pct, 60, 85, 97) }
-func (p *palette) cpuTemp(c float64) ui.Color     { return p.ramp(c, 65, 80, 89) }
-func (p *palette) gpuTemp(c float64) ui.Color     { return p.ramp(c, 70, 85, 95) }
-func (p *palette) procLoad(pct float64) ui.Color  { return p.ramp(pct, 15, 40, 80) }
-func (p *palette) fill(pct float64) ui.Color      { return p.ramp(pct, 80, 90, 97) }
-func (p *palette) quotaLeft(rem float64) ui.Color { return p.ramp(100-rem, 60, 82, 92) }
+func (p *palette) load(pct float64) ui.Color     { return p.ramp(pct, 60, 85, 97) }
+func (p *palette) cpuTemp(c float64) ui.Color    { return p.ramp(c, 65, 80, 89) }
+func (p *palette) gpuTemp(c float64) ui.Color    { return p.ramp(c, 70, 85, 95) }
+func (p *palette) procLoad(pct float64) ui.Color { return p.ramp(pct, 15, 40, 80) }
+func (p *palette) fill(pct float64) ui.Color     { return p.ramp(pct, 80, 90, 97) }
 
 // Look is what the windows share of their drawing: the accent, and how
 // faded the content is as the window comes and goes.

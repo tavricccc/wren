@@ -10,19 +10,19 @@ func TestUsageTabExpands(t *testing.T) {
 			t.Fatalf("%s: view %d expanded %v, want %d %v", step, p.view, p.expanded, view, expanded)
 		}
 	}
-	p.SetView(2, false)
-	check("agents", 2, false)
-	p.SetView(viewUsage, false)
-	check("usage", viewUsage, true)
-	p.SetView(3, false)
-	check("leave usage", 3, false)
+	p.SetView(viewAgents, false)
+	check("agents", viewAgents, false)
+	p.SetView(ViewUsage, false)
+	check("usage", ViewUsage, true)
+	p.SetView(viewPorts, false)
+	check("leave usage", viewPorts, false)
 
-	p.SetView(viewUsage, false)
+	p.SetView(ViewUsage, false)
 	p.SetExpanded(false, false)
-	check("collapse on usage", 3, false)
+	check("collapse on usage", viewPorts, false)
 
 	p.SetExpanded(true, false)
-	p.SetView(viewUsage, false)
-	p.SetView(0, false)
-	check("leave usage, expanded by hand", 0, true)
+	p.SetView(ViewUsage, false)
+	p.SetView(viewMonitor, false)
+	check("leave usage, expanded by hand", viewMonitor, true)
 }

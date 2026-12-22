@@ -43,17 +43,6 @@ type Settings struct {
 	ExtraDirs []ExtraDir `json:"extraDirs,omitempty"`
 	// ClaudeConfigDirs lists extra CLAUDE_CONFIG_DIR accounts.
 	ClaudeConfigDirs []string `json:"claudeConfigDirs,omitempty"`
-	// QuotaUsed renders quota bars as used % instead of remaining %.
-	QuotaUsed bool `json:"quotaUsed,omitempty"`
-	// PaceMode is "historical" (default), "linear", or "off".
-	PaceMode string `json:"paceMode,omitempty"`
-	// AntigravityRemote allows the Antigravity quota's OAuth routes (Google's
-	// internal Code Assist API). The agy CLI route needs no switch.
-	AntigravityRemote bool `json:"antigravityRemote,omitempty"`
-	// AntigravityIDE asks the running Antigravity IDE's local RPC before agy.
-	AntigravityIDE bool `json:"antigravityIDE,omitempty"`
-	// CursorQuota shows Cursor plan usage read from the Cursor app's login.
-	CursorQuota bool `json:"cursorQuota,omitempty"`
 	// Devices reads the usage of other devices paired with this PC.
 	Devices bool `json:"devices,omitempty"`
 	// Share lets paired devices read this PC's usage.
@@ -123,9 +112,6 @@ func Load() Settings {
 	}
 	if s.Hotkey == "" {
 		s.Hotkey = DefaultHotkey
-	}
-	if s.PaceMode == "" {
-		s.PaceMode = "historical"
 	}
 	if s.DashRange < 0 || s.DashRange > 2 {
 		s.DashRange = 0

@@ -17,15 +17,12 @@ func (a *app) dataConfig() usage.DataConfig {
 		extra[i] = usage.ExtraDir{Client: e.Client, Path: e.Path}
 	}
 	return usage.DataConfig{
-		AgentDirs:         a.prefs.AgentDirs,
-		ExtraDirs:         extra,
-		ClaudeConfigDir:   a.prefs.ClaudeConfigDirs,
-		AntigravityRemote: a.prefs.AntigravityRemote,
-		AntigravityIDE:    a.prefs.AntigravityIDE,
-		CursorQuota:       a.prefs.CursorQuota,
-		Devices:           a.prefs.Devices,
-		Share:             a.prefs.Share,
-		Dir:               settings.Dir(),
+		AgentDirs:       a.prefs.AgentDirs,
+		ExtraDirs:       extra,
+		ClaudeConfigDir: a.prefs.ClaudeConfigDirs,
+		Devices:         a.prefs.Devices,
+		Share:           a.prefs.Share,
+		Dir:             settings.Dir(),
 	}
 }
 

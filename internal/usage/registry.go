@@ -1,10 +1,7 @@
 package usage
 
 import (
-	"fmt"
 	"math"
-	"slices"
-	"strconv"
 	"strings"
 )
 
@@ -106,25 +103,6 @@ func FoldToTab(id string) string {
 	return id
 }
 
-// TabMembers returns all underlying client IDs represented by a client tab.
-func TabMembers(tabID string) []string {
-	if g, ok := tabGroups[tabID]; ok {
-		return g.members
-	}
-	return []string{tabID}
-}
-
-// QuotaOwner returns the subscription/quota client ID that owns a client's usage.
-func QuotaOwner(id string) string {
-	id = CanonicalClient(id)
-	switch id {
-	case "antigravity-cli", "antigravity-extension":
-		return "antigravity"
-	default:
-		return id
-	}
-}
-
 // ClientInfo returns display metadata for a client ID.
 func ClientInfo(id string) ClientStyle {
 	id = CanonicalClient(id)
@@ -177,54 +155,6 @@ var clientOrder = []string{
 	"kiro", "amp", "kimi", "pi", "cline", "roocode", "kilocode", "zed", "warp",
 }
 
-// BuildClientTabs produces the deduplicated, ordered list of client tab IDs
-// from present usage clients and configured quota snapshots.
-func BuildClientTabs(graph *UsagePayload, quota *AgentUsagePayload) []string {
-	seen := map[string]bool{}
-	var raw []string
-	add := func(id string) {
-		tab := FoldToTab(id)
-		if tab == "" || seen[tab] {
-			return
-		}
-		seen[tab] = true
-		raw = append(raw, tab)
-	}
-	if graph != nil {
-		for _, c := range graph.Summary.Clients {
-			add(c)
-		}
-		for _, d := range graph.Contributions {
-			for _, cc := range d.Clients {
-				if cc.Tokens.Total() > 0 || cc.Cost > 0 || cc.Messages > 0 {
-					add(cc.Client)
-				}
-			}
-		}
-	}
-	if quota != nil {
-		for _, a := range quota.Agents {
-			if !a.IsSetupPlaceholder() && (len(a.Windows) > 0 || a.Error != "") {
-				add(a.ClientID)
-			}
-		}
-	}
-	orderPos := func(id string) int {
-		if i := slices.Index(clientOrder, id); i >= 0 {
-			return i
-		}
-		return len(clientOrder)
-	}
-	slices.SortStableFunc(raw, func(a, b string) int {
-		pa, pb := orderPos(a), orderPos(b)
-		if pa != pb {
-			return pa - pb
-		}
-		return strings.Compare(a, b)
-	})
-	return raw
-}
-
 // Model display grouping (mirrors tokscale-core / TokenBar.Core ModelGrouping).
 var geminiFolds = map[string]string{
 	"gemini-4-argon-c":           "gemini-4-argon",
@@ -260,169 +190,6 @@ func GroupModelID(id string) string {
 		}
 	}
 	return id
-}
-
-// ProviderBaseColors are rank-0 base colors per model family (Syrtis palette).
-var ProviderBaseColors = map[string]string{
-	"anthropic": "#da7756",
-	"openai":    "#4c8dff",
-	"google":    "#14b8cf",
-	"cursor":    "#a855f7",
-	"deepseek":  "#5c7cfa",
-	"xai":       "#64748b",
-	"meta":      "#3b82f6",
-	"mistral":   "#f97316",
-	"unknown":   "#8b949e",
-}
-
-var shadeFactors = []float64{0.0, 0.12, 0.24, 0.36, 0.48, 0.58, 0.68}
-
-// ProviderColorKey infers the color family from provider ID and model name.
-func ProviderColorKey(providerID, modelID string) string {
-	p := strings.ToLower(providerID)
-	if p != "" && !strings.Contains(p, ", ") {
-		switch {
-		case strings.Contains(p, "anthropic"):
-			return "anthropic"
-		case strings.Contains(p, "openai"):
-			return "openai"
-		case strings.Contains(p, "google") || strings.Contains(p, "gemini"):
-			return "google"
-		case strings.Contains(p, "deepseek"):
-			return "deepseek"
-		case strings.Contains(p, "xai") || strings.Contains(p, "grok"):
-			return "xai"
-		case strings.Contains(p, "meta") || strings.Contains(p, "llama"):
-			return "meta"
-		case strings.Contains(p, "mistral"):
-			return "mistral"
-		case strings.Contains(p, "cursor"):
-			return "cursor"
-		}
-		if _, ok := ProviderBaseColors[p]; ok {
-			return p
-		}
-	}
-	m := strings.ToLower(modelID)
-	switch {
-	case strings.Contains(m, "claude") || strings.Contains(m, "sonnet") || strings.Contains(m, "opus") || strings.Contains(m, "haiku") || strings.Contains(m, "fable"):
-		return "anthropic"
-	case strings.Contains(m, "gpt") || strings.HasPrefix(m, "o1") || strings.HasPrefix(m, "o3") || strings.HasPrefix(m, "o4") || strings.Contains(m, "codex"):
-		return "openai"
-	case strings.Contains(m, "gemini"):
-		return "google"
-	case strings.Contains(m, "deepseek"):
-		return "deepseek"
-	case strings.Contains(m, "grok"):
-		return "xai"
-	case strings.Contains(m, "llama"):
-		return "meta"
-	case strings.Contains(m, "mistral") || strings.Contains(m, "mixtral"):
-		return "mistral"
-	case m == "auto" || strings.Contains(m, "cursor") || strings.Contains(m, "composer"):
-		return "cursor"
-	default:
-		return "unknown"
-	}
-}
-
-func shadeHex(hex string, rank int) string {
-	s := strings.TrimPrefix(hex, "#")
-	if len(s) != 6 {
-		return hex
-	}
-	rv, err1 := strconv.ParseInt(s[0:2], 16, 32)
-	gv, err2 := strconv.ParseInt(s[2:4], 16, 32)
-	bv, err3 := strconv.ParseInt(s[4:6], 16, 32)
-	if err1 != nil || err2 != nil || err3 != nil {
-		return hex
-	}
-	f := shadeFactors[min(max(rank, 0), len(shadeFactors)-1)]
-	lerp := func(c int64) int { return int(math.Round(float64(c) + (255.0-float64(c))*f)) }
-	return fmt.Sprintf("#%02x%02x%02x", lerp(rv), lerp(gv), lerp(bv))
-}
-
-// ModelColorMap assigns stable, harmonious shades to models ranked by cost within each provider.
-type ModelColorMap struct {
-	colors map[string]string
-}
-
-// NewModelColorMap builds a ModelColorMap from a ModelReport and/or UsagePayload.
-func NewModelColorMap(models *ModelReport, graph *UsagePayload) *ModelColorMap {
-	byProv := map[string]map[string]float64{}
-	add := func(prov, model string, cost float64) {
-		if !isFinite(cost) {
-			cost = 0
-		}
-		pk := ProviderColorKey(prov, model)
-		gm := GroupModelID(model)
-		if byProv[pk] == nil {
-			byProv[pk] = map[string]float64{}
-		}
-		byProv[pk][gm] += cost
-	}
-	if models != nil {
-		for _, e := range models.Entries {
-			add(e.Provider, e.Model, e.Cost)
-		}
-	}
-	if graph != nil {
-		for _, d := range graph.Contributions {
-			for _, cc := range d.Clients {
-				pk := ProviderColorKey(cc.ProviderID, cc.ModelID)
-				gm := GroupModelID(cc.ModelID)
-				if byProv[pk] == nil {
-					byProv[pk] = map[string]float64{}
-				}
-				if _, exists := byProv[pk][gm]; !exists {
-					byProv[pk][gm] = cc.Cost
-				}
-			}
-		}
-	}
-	m := &ModelColorMap{colors: make(map[string]string)}
-	type pair struct {
-		model string
-		cost  float64
-	}
-	for pk, mods := range byProv {
-		base := ProviderBaseColors[pk]
-		if base == "" {
-			base = ProviderBaseColors["unknown"]
-		}
-		ranked := make([]pair, 0, len(mods))
-		for mod, c := range mods {
-			ranked = append(ranked, pair{mod, c})
-		}
-		slices.SortFunc(ranked, func(a, b pair) int {
-			if a.cost != b.cost {
-				if a.cost > b.cost {
-					return -1
-				}
-				return 1
-			}
-			return strings.Compare(a.model, b.model)
-		})
-		for rank, p := range ranked {
-			m.colors[pk+" "+p.model] = shadeHex(base, rank)
-		}
-	}
-	return m
-}
-
-// Color returns the hex color for (providerID, modelID).
-func (m *ModelColorMap) Color(providerID, modelID string) string {
-	pk := ProviderColorKey(providerID, modelID)
-	if m != nil {
-		if hit, ok := m.colors[pk+" "+GroupModelID(modelID)]; ok {
-			return hit
-		}
-	}
-	base := ProviderBaseColors[pk]
-	if base == "" {
-		base = ProviderBaseColors["unknown"]
-	}
-	return base
 }
 
 func isFinite(v float64) bool { return !math.IsNaN(v) && !math.IsInf(v, 0) }

@@ -2,6 +2,7 @@ package popup
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -113,4 +114,13 @@ func pct(v float64) string {
 		return fmt.Sprintf("%.1f%%", v)
 	}
 	return fmt.Sprintf("%.0f%%", v)
+}
+
+// formatIntComma groups the digits by three: 12,345.
+func formatIntComma(n int64) string {
+	s := strconv.FormatInt(n, 10)
+	for i := len(s) - 3; i > 0; i -= 3 {
+		s = s[:i] + "," + s[i:]
+	}
+	return s
 }

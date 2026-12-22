@@ -40,7 +40,7 @@ type Popup struct {
 	Close          func()
 	Post           func(func()) // runs fn on the main thread and redraws
 	OnUsageRefresh func()
-	OnExpand       func(bool)    // the panel expands or collapses
+	OnView         func()        // another page shows
 	OnPanel        func(ui.Rect) // where the panel is in the window, past the shell's pad
 	Dash           *Dashboard    // the usage page, shown expanded
 	// CompactAt is where the collapsed panel sits inside the expanded one's
@@ -60,7 +60,7 @@ type Popup struct {
 	armed   string
 	armedAt time.Time
 	filter  string
-	view    int // index into views
+	view    int // one of the views
 	sort    int // index into sorts
 	// main <-> settings page slide, 0 = main, 1 = settings
 	inSettings                   bool
@@ -119,8 +119,15 @@ func (p *Popup) Reset() {
 	}
 }
 
-// Expanded reports whether the panel is the full one.
-func (p *Popup) Expanded() bool { return p.expanded }
+// UsageShown reports whether the usage page is the one picked.
+func (p *Popup) UsageShown() bool { return p.view == ViewUsage }
+
+func (p *Popup) setPage(view int) {
+	p.view = view
+	if p.OnView != nil {
+		p.OnView()
+	}
+}
 
 // SetExpanded expands or collapses the panel; jump skips the animation,
 // for a panel opening. Collapsing on the usage page, which needs the room,
@@ -130,17 +137,14 @@ func (p *Popup) SetExpanded(on, jump bool) {
 		return
 	}
 	p.expanded, p.grown = on, false
-	if !on && p.view == viewUsage {
-		p.view = p.back
+	if !on && p.view == ViewUsage {
+		p.setPage(p.back)
 	}
 	w := float64(Width)
 	if on {
 		w = FullWidth
 	}
 	p.ew.To(w, jump)
-	if p.OnExpand != nil {
-		p.OnExpand(on)
-	}
 }
 
 // panelRect is the panel's place in the expanded one's, as it animates.
@@ -177,12 +181,12 @@ func (p *Popup) View(c *ui.Context) {
 		}
 	}
 	if !p.inSettings {
-		for i, k := range []ui.Key{ui.Key1, ui.Key2, ui.Key3, ui.Key4, ui.Key5} {
-			if c.Shortcut(ui.Ctrl, k) && i < len(tabOrder) {
-				p.pickTab(tabOrder[i])
+		for i, k := range []ui.Key{ui.Key1, ui.Key2, ui.Key3, ui.Key4} {
+			if c.Shortcut(ui.Ctrl, k) {
+				p.pickTab(i)
 			}
 		}
-		if (p.view == 1 || p.view == viewUsage) && c.Shortcut(ui.Ctrl, ui.KeyR) && p.OnUsageRefresh != nil {
+		if p.view == ViewUsage && c.Shortcut(ui.Ctrl, ui.KeyR) && p.OnUsageRefresh != nil {
 			p.OnUsageRefresh()
 		}
 	}
@@ -262,7 +266,7 @@ func (p *Popup) settingsColumn(c *ui.Context, row ui.Element) {
 
 func (p *Popup) mainPage(c *ui.Context) {
 	pal := p.pal
-	if p.Data == nil && p.view != 1 && p.view != viewUsage {
+	if p.Data == nil && p.view != ViewUsage {
 		ui.Text(c, "…").TextColor(pal.muted).Padding(16)
 		return
 	}
@@ -270,29 +274,25 @@ func (p *Popup) mainPage(c *ui.Context) {
 	if p.hasSel && (p.Data == nil || p.selected() == nil) {
 		p.hasSel = false
 	}
-	if p.view == 1 {
-		p.usageCard(c)
-		return
-	}
-	if p.view == viewUsage && p.Dash != nil {
+	if p.view == ViewUsage && p.Dash != nil {
 		p.Dash.Usage = p.Usage
 		ui.Column(c.Key("dashpage")).Grow(1).Basis(0).MinHeight(0).Gap(10).Children(func() { p.Dash.Body(c, pal) })
 		return
 	}
 	switch p.view {
-	case 0:
+	case viewMonitor:
 		p.monitorTiles(c)
-	case 2:
+	case viewAgents:
 		p.agentStrip(c, p.agentGroups())
 	}
 	ui.Row(c).Grow(1).Basis(0).MinHeight(0).Gap(10).AlignItems(ui.Stretch).Children(func() {
 		ui.Column(c).Grow(1).Basis(0).MinWidth(0).Gap(10).Children(func() {
 			switch p.view {
-			case 0:
+			case viewMonitor:
 				p.procCard(c)
-			case 2:
+			case viewAgents:
 				p.agentsCard(c)
-			case 3:
+			case viewPorts:
 				p.card(c, 1).Children(func() { p.ports(c) })
 			}
 		})
@@ -310,14 +310,14 @@ func (p *Popup) side(c *ui.Context) {
 			return
 		}
 	}
-	if p.view == 0 {
+	if p.view == viewMonitor {
 		if a := p.openApp(); a != nil {
 			p.card(c, 1).Children(func() { p.appDetails(c, a) })
 			return
 		}
 		p.appSel = ""
 	}
-	if p.view == 0 {
+	if p.view == viewMonitor {
 		ui.Column(c.Key("drives")).Grow(1).Basis(0).MinHeight(0).Gap(12).Padding(14, 16).Radius(cardRadius).
 			Background(pal.card).Border(1, pal.cardBorder).Children(func() {
 			p.label(c, "磁碟機")
@@ -329,7 +329,7 @@ func (p *Popup) side(c *ui.Context) {
 		})
 		return
 	}
-	if p.view == 2 {
+	if p.view == viewAgents {
 		p.agentPorts(c)
 		return
 	}
@@ -632,13 +632,15 @@ func (p *Popup) drive(c *ui.Context, d sys.Drive) {
 	})
 }
 
-// views are the pages by number; picking viewUsage expands the panel.
-var views = []string{"監控", "額度", "Agents", "Ports", "用量"}
+// The pages, in the order of their tabs; picking ViewUsage expands the panel.
+const (
+	viewMonitor = iota
+	ViewUsage
+	viewAgents
+	viewPorts
+)
 
-const viewUsage = 4
-
-// tabOrder is the pages in the tabs, by number.
-var tabOrder = []int{0, 1, viewUsage, 2, 3}
+var views = []string{viewMonitor: "監控", ViewUsage: "用量", viewAgents: "Agents", viewPorts: "Ports"}
 
 // header is the tabs, the filter and the settings button.
 func (p *Popup) header(c *ui.Context) {
@@ -646,11 +648,7 @@ func (p *Popup) header(c *ui.Context) {
 	ui.Row(c).Height(40).Gap(10).AlignItems(ui.Center).Children(func() {
 		p.tabs(c)
 		ui.Spacer(c)
-		switch p.view {
-		case 1:
-			p.usageTools(c)
-		case viewUsage:
-		default:
+		if p.view != ViewUsage {
 			p.filterBox(c)
 		}
 		tip, icon := "展開", svgExpand
@@ -710,21 +708,19 @@ func (p *Popup) tabs(c *ui.Context) {
 			ports += len(pr.Ports)
 		}
 	}
-	counts := []string{"", "", strconv.Itoa(n), strconv.Itoa(ports), ""}
-	if p.Data == nil {
-		counts[2], counts[3] = "", ""
+	counts := make([]string, len(views))
+	if p.Data != nil {
+		counts[viewAgents], counts[viewPorts] = strconv.Itoa(n), strconv.Itoa(ports)
 	}
-	sel := slices.Index(tabOrder, p.view)
-	i := segControl(c, "tabs", pal, segStyle{W: float32(105 * len(tabOrder)), H: 40, Pad: 4, Gap: 2, Radius: 13, Equal: true}, len(tabOrder), sel,
-		func(i int, active, hov bool) {
-			v := tabOrder[i]
+	i := segControl(c, "tabs", pal, segStyle{W: float32(105 * len(views)), H: 40, Pad: 4, Gap: 2, Radius: 13, Equal: true}, len(views), p.view,
+		func(v int, active, hov bool) {
 			segText(c, pal, views[v], 13, active, hov)
 			if counts[v] != "" {
 				ui.Text(c, counts[v]).FontFeatures("tnum").FontSize(11.5).TextColor(pal.faint).SingleLine()
 			}
 		})
 	if i >= 0 {
-		p.pickTab(tabOrder[i])
+		p.pickTab(i)
 	}
 }
 
@@ -742,7 +738,7 @@ func openFolder(dir string) {
 	_ = exec.Command("explorer.exe", filepath.Clean(dir)).Start()
 }
 
-// SetView picks the page: 0 monitor, 1 limits, 2 agents, 3 ports, 4 usage.
+// SetView picks the page: 0 monitor, 1 usage, 2 agents, 3 ports.
 // The usage page expands a collapsed panel, and leaving it collapses the
 // panel again unless the user expanded it; jump skips the animation.
 func (p *Popup) SetView(view int, jump bool) {
@@ -751,15 +747,15 @@ func (p *Popup) SetView(view int, jump bool) {
 		return
 	}
 	was := p.view
-	p.view = view
+	p.setPage(view)
 	switch {
-	case view == viewUsage:
+	case view == ViewUsage:
 		p.back = was
 		if !p.expanded {
 			p.SetExpanded(true, jump)
 			p.grown = true
 		}
-	case was == viewUsage && p.grown:
+	case was == ViewUsage && p.grown:
 		p.SetExpanded(false, jump)
 	}
 }
@@ -770,7 +766,7 @@ func (p *Popup) SelectName(name string) {
 	if p.Data == nil {
 		return
 	}
-	if p.view == 0 { // the monitor lists programs: open the one of that name
+	if p.view == viewMonitor { // the monitor lists programs: open the one of that name
 		for _, a := range p.apps() {
 			if len(a.procs) > 1 && strings.EqualFold(a.lead.Short(), name) {
 				p.appSel, p.hasSel = a.key, false

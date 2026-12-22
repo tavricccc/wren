@@ -178,7 +178,7 @@ func (a *app) makePanel() {
 			X: int(sh.Pad[0] + r.X), Y: int(sh.Pad[1] + r.Y), Width: int(r.W + 0.5), Height: int(r.H + 0.5),
 		}})
 	}
-	a.pop.OnExpand = func(bool) { a.syncUsageShown() }
+	a.pop.OnView = a.syncUsageShown
 	a.pop.OnUsageRefresh = func() {
 		if a.usageSvc != nil {
 			a.usageSvc.RefreshNow()
@@ -275,8 +275,7 @@ func (a *app) ready() {
 	})
 	a.usageSnap = a.usageSvc.Snapshot()
 	a.pop.Usage = a.usageSnap
-	a.pmo.onShow = func() { a.usageSvc.SetVisible(true); a.syncUsageShown() }
-	a.pmo.onHide = func() { a.usageSvc.SetVisible(false); a.syncUsageShown() }
+	a.pmo.onShow, a.pmo.onHide = a.syncUsageShown, a.syncUsageShown
 	a.usageSvc.Start()
 	mygo.App.OnWillQuit(func(*mygo.QuitEvent) { a.usageSvc.Stop() })
 
