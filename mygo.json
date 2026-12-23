@@ -1,7 +1,7 @@
 {
   "name": "Wren",
   "identifier": "com.wren.app",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "main": "./cmd/wingo",
   "resources": ["third_party/everything/Everything64.dll"],
   "windows": { "installerInclude": "build/installer.nsh" }
