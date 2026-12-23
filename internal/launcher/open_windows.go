@@ -76,6 +76,9 @@ func runSystem(cmd string) error {
 	case "power:logoff":
 		return hidden("shutdown.exe", "/l")
 	}
+	if strings.HasPrefix(cmd, "::") {
+		return openControlItem(cmd)
+	}
 	if strings.Contains(cmd, ":") && !strings.Contains(cmd, `\`) && !strings.HasSuffix(cmd, ".exe") {
 		// ms-settings:…, shell:…
 		return shellExecute(cmd, "")

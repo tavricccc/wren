@@ -11,7 +11,8 @@ License: GPL-3.0. The launcher's search memory and the spring animation are port
 - Sources
   - Start menu shortcuts (user + common), UWP/packaged apps, `.exe` remembered after first launch.
   - Everything (voidtools) for files.
-  - System items: Control Panel applets, `.cpl`, `.msc`, `ms-settings:` pages, power commands.
+  - System items: `.cpl`, `.msc`, `ms-settings:` pages, power commands, and every Control Panel page
+    and task Windows lists (檢視進階系統設定), also found by the keywords Windows gives them.
 - Matching (no pinyin)
   - Display name, and the shortcut's on-disk (usually English) name when `desktop.ini` localizes it.
   - Executable name (`notepad`, `taskmgr`).

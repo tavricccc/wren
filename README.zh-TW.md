@@ -58,7 +58,7 @@ Wren 是用 Go 和 [mygo](https://mygo.run) 寫的原生程式：安裝檔只有
 | `notepad` | 用名稱、英文名或執行檔名開啟程式 |
 | `ㄎㄓㄊ` | 用注音搜尋，只打聲母也可以（這會找到控制台） |
 | `report.pdf` | 搜尋檔案（需要執行 [Everything](https://www.voidtools.com/)） |
-| `devmgmt` | 開啟 Windows 工具或設定 |
+| `devmgmt` | 開啟 Windows 工具、「設定」頁面或控制台裡的任何項目 |
 | `12*(3+4)` | 計算並複製結果 |
 | `:3000` | 查看、開啟或結束占用 port 的程序 |
 | `kill node` | 依名稱結束程序 |

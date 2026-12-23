@@ -5,6 +5,7 @@ package launcher
 import (
 	"cmp"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -28,16 +29,18 @@ const (
 
 // Item is one entry the launcher can show and open.
 type Item struct {
-	ID      string
-	Kind    Kind
-	Title   string
-	Sub     string
-	Icon    string // path for Shell.FileIcon
-	App     *mygo.InstalledApp
-	Run     string // system command / file path / URL
-	Danger  bool   // needs a second Enter (shutdown…)
-	names   []*Name
-	primary int // names[0] is the title
+	ID     string
+	Kind   Kind
+	Title  string
+	Sub    string
+	Icon   string // path for Shell.FileIcon
+	App    *mygo.InstalledApp
+	Run    string  // system command / file path / URL
+	Danger bool    // needs a second Enter (shutdown…)
+	names  []*Name // names[0] is the title
+	// A Control Panel task: one of hundreds, so it ranks under the rest.
+	task     bool
+	keywords []string // lower case; matched when no name does
 }
 
 // Result is a matched item.
@@ -68,8 +71,16 @@ func (x *Index) Build() error {
 		}
 		byDisplay[strings.ToLower(d)] = append(byDisplay[strings.ToLower(d)], s)
 	}
+	aliasesOf := map[string][]string{} // of the system items, by title
+	for _, s := range systemItems {
+		if !strings.HasPrefix(s.run, "power:") {
+			aliasesOf[strings.ToLower(s.name)] = s.aliases
+		}
+	}
 	var items []*Item
-	seen := map[string]bool{}
+	seen := map[string]bool{} // titles, lower case: the first source wins
+	byAlias := map[string]bool{}
+	cplItems := map[string]*Item{} // by title; their files' icons are blank
 	for i := range apps {
 		a := apps[i]
 		key := strings.ToLower(a.Name)
@@ -78,7 +89,7 @@ func (x *Index) Build() error {
 		}
 		seen[key] = true
 		it := &Item{ID: "app:" + a.ID, Kind: KindApp, Title: a.Name, App: &a, Icon: a.Path}
-		aliases := []string{}
+		aliases := slices.Clone(aliasesOf[key])
 		// the exe of a desktop app: its ID is a path under a known folder
 		if strings.Contains(a.ID, `\`) {
 			base := filepath.Base(a.ID)
@@ -103,16 +114,54 @@ func (x *Index) Build() error {
 		it.setNames(aliases)
 		items = append(items, it)
 	}
-	for _, s := range systemItems {
-		it := &Item{ID: "sys:" + s.run, Kind: KindSystem, Title: s.name, Run: s.run, Icon: iconPath(s.icon),
-			Sub: s.aliases[0], Danger: s.run == "power:shutdown" || s.run == "power:restart" || s.run == "power:logoff"}
-		it.setNames(s.aliases)
+	add := func(it *Item, aliases []string) {
+		key := strings.ToLower(it.Title)
+		if seen[key] {
+			return
+		}
+		seen[key] = true
+		for _, a := range aliases {
+			byAlias[strings.ToLower(a)] = true
+		}
+		if strings.HasSuffix(it.Icon, ".cpl") {
+			cplItems[key] = it
+		}
+		it.ID, it.Kind = "sys:"+it.Run, KindSystem
+		it.setNames(aliases)
 		items = append(items, it)
+	}
+	for _, s := range systemItems {
+		add(&Item{Title: s.name, Run: s.run, Icon: iconPath(s.icon), Sub: s.aliases[0],
+			Danger: s.run == "power:shutdown" || s.run == "power:restart" || s.run == "power:logoff"}, s.aliases)
+	}
+	for _, p := range settingsPages {
+		add(&Item{Title: p.name, Run: "ms-settings:" + p.page, Icon: settingsIcon, Sub: p.aliases[0]}, p.aliases)
+	}
+	control, controlErr := controlItems()
+	pageIcons := map[string]string{} // tasks have no icon of their own
+	for _, c := range control {
+		it := &Item{Title: c.name, Run: c.path, Icon: c.path, Sub: "控制台", task: c.task, keywords: c.keywords}
+		var aliases []string
+		if c.task {
+			if byAlias[strings.ToLower(c.name)] {
+				continue
+			}
+			it.Icon = cmp.Or(pageIcons[c.group], iconPath("control.exe"))
+			it.Sub = cmp.Or(c.group, it.Sub)
+		} else {
+			pageIcons[c.name] = c.path
+			if cpl := cplItems[strings.ToLower(c.name)]; cpl != nil {
+				cpl.Icon = c.path
+			}
+			// the page's canonical name, Microsoft.PowerOptions
+			aliases = append(aliases, c.group[strings.LastIndexByte(c.group, '.')+1:])
+		}
+		add(it, aliases)
 	}
 	x.mu.Lock()
 	x.items = items
 	x.mu.Unlock()
-	return err
+	return errors.Join(err, controlErr)
 }
 
 func (it *Item) setNames(aliases []string) {
@@ -131,7 +180,12 @@ func iconPath(name string) string {
 	if strings.ContainsAny(name, `\/`) {
 		return name
 	}
-	return filepath.Join(os.Getenv("SystemRoot"), "System32", name)
+	root := os.Getenv("SystemRoot")
+	p := filepath.Join(root, "System32", name)
+	if _, err := os.Stat(p); err != nil {
+		return filepath.Join(root, name) // explorer.exe, regedit.exe
+	}
+	return p
 }
 
 // Len is the number of indexed items.
@@ -155,6 +209,28 @@ func (x *Index) Apps() []*Item {
 		return cmp.Compare(strings.ToLower(a.Title), strings.ToLower(b.Title))
 	})
 	return out
+}
+
+const (
+	// keywordScore is a loose match's: it shows when no name matches well.
+	keywordScore = 25
+	// minTaskQuery is the shortest query, in bytes, that finds tasks: one
+	// Han or zhuyin character, or three letters. Two letters, read as
+	// zhuyin keys, would match dozens of them.
+	minTaskQuery = 3
+)
+
+// matchKeywords reports whether each word of q starts a keyword.
+func matchKeywords(keywords []string, q string) bool {
+	if len(keywords) == 0 || len(q) < minTaskQuery {
+		return false
+	}
+	for _, w := range strings.Fields(strings.ToLower(q)) {
+		if !slices.ContainsFunc(keywords, func(k string) bool { return strings.HasPrefix(k, w) }) {
+			return false
+		}
+	}
+	return true
 }
 
 // Search ranks items for q; with an empty q, the most used ones.
@@ -181,7 +257,16 @@ func (x *Index) Search(q string, limit int) []Result {
 				best, spans = s, sp
 			}
 		}
+		if it.task && len(q) < minTaskQuery {
+			best = 0
+		}
+		if best < keywordScore && matchKeywords(it.keywords, q) {
+			best, spans = keywordScore, nil
+		}
 		if best > 0 {
+			if it.task {
+				best = max(best-10, 1)
+			}
 			if it.Kind == KindApp {
 				best += 2
 			}

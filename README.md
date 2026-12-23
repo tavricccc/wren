@@ -58,7 +58,7 @@ Press <kbd>Win</kbd> or <kbd>Alt</kbd>+<kbd>Space</kbd>, then type:
 | `notepad` | open an app by its name, English name or file name |
 | `ㄎㄓㄊ` | search in Zhuyin, initials included (this finds 控制台) |
 | `report.pdf` | find a file, with [Everything](https://www.voidtools.com/) running |
-| `devmgmt` | open a Windows tool or setting |
+| `devmgmt` | open a Windows tool, a Settings page or anything in the Control Panel |
 | `12*(3+4)` | calculate, and copy the result |
 | `:3000` | see what's on a port, open it or end it |
 | `kill node` | end processes by name |
