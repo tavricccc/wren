@@ -45,8 +45,9 @@ type app struct {
 	index     *launcher.Index
 	usage     *launcher.Usage
 	indexedAt time.Time
-	pmo, lmo  *motion // the popup's and the launcher's comings and goings
-	tmo       *motion // the tray menu's comings and goings
+	pmo, lmo  *motion     // the popup's and the launcher's comings and goings
+	tmo       *motion     // the tray menu's comings and goings
+	lguard    *focusGuard // watches the open launcher, see guardFocus
 	warm      warmupState
 	trim      *time.Timer // gives unused memory back, see trimSoon
 }

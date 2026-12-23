@@ -107,6 +107,9 @@ func (a *app) showLauncher(q string) {
 		a.lwin.SetPosition(x-int(popup.LauncherShell.Pad[0]), y-int(popup.LauncherShell.Pad[1]))
 	}
 	a.lmo.show()
+	if os.Getenv("WINGO_SHOT") == "" {
+		a.guardFocus()
+	}
 	if time.Since(a.indexedAt) > 5*time.Minute {
 		go a.reindex() // new apps since
 	}
