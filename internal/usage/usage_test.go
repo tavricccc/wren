@@ -37,21 +37,6 @@ func TestSmokeFFI(t *testing.T) {
 	t.Logf("ValidateClaudeConfigDir(relative): %s (%s)", reason, ClaudeDirReasonText(reason))
 }
 
-// Every read of a day has to start at the same moment, or the engine scans
-// all logs again for each; and that moment has to cover the longest period.
-func TestLogStart(t *testing.T) {
-	day := time.Date(2026, 12, 22, 0, 0, 0, 0, time.Local)
-	want := logStart(day)
-	for _, at := range []time.Duration{time.Millisecond, 9 * time.Hour, 24*time.Hour - time.Millisecond} {
-		if got := logStart(day.Add(at)); !got.Equal(want) {
-			t.Errorf("logStart(+%v) = %v, want %v", at, got, want)
-		}
-	}
-	if oldest := day.AddDate(0, 0, -DashDays); want.After(oldest) {
-		t.Errorf("logStart = %v, after %v", want, oldest)
-	}
-}
-
 // The log is only wanted while the usage page shows, and kept until the
 // popup closes.
 func TestSetShown(t *testing.T) {

@@ -14,7 +14,7 @@ const logEvery = 35 * time.Second
 type Snapshot struct {
 	Available  bool
 	Refreshing bool
-	Messages   []WindowMessage // the last DashDays days, once the usage page was opened
+	Messages   []WindowMessage // all, once the usage page was opened
 	Live       []WindowMessage // the last ten minutes of them
 	MessagesAt time.Time       // when Messages came; zero while they have not
 	Devices    []Device        // other devices paired with this PC

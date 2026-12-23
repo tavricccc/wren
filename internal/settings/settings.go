@@ -50,7 +50,7 @@ type Settings struct {
 	Devices bool `json:"devices,omitempty"`
 	// Share lets paired devices read this PC's usage.
 	Share bool `json:"share,omitempty"`
-	// DashRange remembers the last selected period in usage analytics (0=today, 1=7d, 2=30d).
+	// DashRange remembers the last selected period in usage analytics (0=today, 1=7d, 2=30d, 3=all).
 	DashRange int `json:"dashRange,omitempty"`
 }
 
@@ -116,7 +116,7 @@ func Load() Settings {
 	if s.Hotkey == "" {
 		s.Hotkey = DefaultHotkey
 	}
-	if s.DashRange < 0 || s.DashRange > 2 {
+	if s.DashRange < 0 || s.DashRange > 3 {
 		s.DashRange = 0
 	}
 	return s

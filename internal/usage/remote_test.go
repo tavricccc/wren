@@ -34,7 +34,7 @@ func TestRemoteMessages(t *testing.T) {
 		hour("10:00", []string{"claude"}, []string{"opus", "haiku"}, 40, 14, 1.3, 6),
 		hour("14:00", []string{"codex"}, []string{"gpt"}, 1000, 5, 1, 5),
 	}}
-	msgs := remoteMessages(graph, hourly, now.AddDate(0, 0, -DashDays), now)
+	msgs := remoteMessages(graph, hourly, now)
 
 	d := BuildDash(msgs, nil, DashQuery{Range: RangeToday, Dim: DimModel, Now: now})
 	if d.Total.Tokens != 1119 || d.Total.Requests != 14 || d.Turns != 6 || math.Abs(d.Total.Cost-4.3) > 1e-9 {
@@ -60,6 +60,10 @@ func TestRemoteMessages(t *testing.T) {
 	d = BuildDash(msgs, nil, DashQuery{Range: Range30d, Dim: DimModel, Now: now})
 	if d.Total.Tokens != 1169 || d.Total.Unpriced != 3 || d.Estimated || d.Buckets[28].Total.Tokens != 50 {
 		t.Fatalf("30d: %+v estimated %v", d.Total, d.Estimated)
+	}
+	d = BuildDash(msgs, nil, DashQuery{Range: RangeAll, Dim: DimModel, Now: now})
+	if d.Total.Tokens != 1171 || d.Estimated {
+		t.Fatalf("all: %+v estimated %v", d.Total, d.Estimated)
 	}
 }
 

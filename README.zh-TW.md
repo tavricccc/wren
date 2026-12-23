@@ -42,7 +42,7 @@ Wren 是用 Go 和 [mygo](https://mygo.run) 寫的原生程式：安裝檔只有
 
 ### AI 用量
 
-- **Token、請求數和費用**：可看今天、7 天或 30 天，依模型、供應商或 agent 分類。
+- **Token、請求數和費用**：可看今天、7 天、30 天或全部時間，依模型、供應商或 agent 分類。
 - **裝置群組**：電腦配對一次，每台就都看得到所有電腦的用量，可以合併看，也可以單獨看。也能讀取 PC 或 Mac 上 [Syrtis](https://github.com/Nanako0129/Syrtis-Windows) 分享的用量總計。
 
 <p align="center">

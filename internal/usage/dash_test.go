@@ -55,3 +55,40 @@ func TestBuildDash(t *testing.T) {
 		t.Fatalf("30d model·provider: %+v", d.Series)
 	}
 }
+
+// All time reaches back to the first message, in buckets that suit its length.
+func TestBuildDashAll(t *testing.T) {
+	loc := time.FixedZone("TW", 8*3600)
+	now := time.Date(2026, 12, 13, 15, 30, 0, 0, loc)
+	for _, c := range []struct {
+		days, buckets int
+		step          time.Duration
+		start         time.Time
+	}{
+		{0, 7, StepDay, time.Date(2026, 12, 7, 0, 0, 0, 0, loc)},
+		{40, 41, StepDay, time.Date(2026, 11, 3, 0, 0, 0, 0, loc)},
+		{100, 15, StepWeek, time.Date(2026, 8, 31, 0, 0, 0, 0, loc)},
+		{800, 27, StepMonth, time.Date(2024, 10, 1, 0, 0, 0, 0, loc)},
+	} {
+		first := now.AddDate(0, 0, -c.days)
+		msgs := []WindowMessage{
+			{Timestamp: now.UnixMilli(), Client: "claude", ModelID: "m", Input: 1},
+			{Timestamp: first.UnixMilli(), Client: "claude", ModelID: "m", Input: 10},
+			{Timestamp: 0, Client: "claude", ModelID: "m", Input: 100}, // no time
+		}
+		d := BuildDash(msgs, nil, DashQuery{Range: RangeAll, Now: now})
+		if len(d.Buckets) != c.buckets || d.Step != c.step || !d.Buckets[0].Start.Equal(c.start) || !d.From.Equal(first) {
+			t.Errorf("%d days: %d buckets of %v from %v, usage from %v", c.days, len(d.Buckets), d.Step, d.Buckets[0].Start, d.From)
+		}
+		sum := int64(0)
+		for _, b := range d.Buckets {
+			sum += b.Total.Tokens
+		}
+		if d.Total.Tokens != 11 || sum != 11 {
+			t.Errorf("%d days: total %d, buckets %d", c.days, d.Total.Tokens, sum)
+		}
+	}
+	if d := BuildDash(nil, nil, DashQuery{Range: RangeAll, Now: now}); len(d.Buckets) != 7 || len(d.Series) != 0 {
+		t.Errorf("without usage: %+v", d)
+	}
+}

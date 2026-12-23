@@ -20,10 +20,18 @@ const (
 	RangeToday DashRange = iota // since midnight, by hour
 	Range7d                     // the last 7 days, by 6 hours
 	Range30d                    // the last 30 days, by day
+	RangeAll                    // since the first message, by day, week or month
+
+	dashRanges // how many there are
 )
 
-// DashDays is how many days of messages the dashboard needs.
-const DashDays = 30
+// ValidRange is r, or today for a period there is not.
+func ValidRange(r int) int {
+	if r < 0 || r >= int(dashRanges) {
+		return int(RangeToday)
+	}
+	return r
+}
 
 // DashDim is what the series split the usage by.
 type DashDim int
@@ -126,7 +134,7 @@ type DashLive struct {
 type Dash struct {
 	Range    DashRange
 	From, To time.Time
-	Step     time.Duration // a bucket's length; a day for Range30d
+	Step     time.Duration // a bucket's length; about that for a month
 	Series   []DashSeries  // by the metric, most first
 	Buckets  []DashBucket
 	Total    DashSeries
@@ -148,11 +156,57 @@ type DashQuery struct {
 	Now    time.Time
 }
 
-// dashBuckets are the starts of a period's buckets, and their length.
-func dashBuckets(r DashRange, now time.Time) ([]time.Time, time.Duration) {
+// The buckets' lengths from a day up.
+const (
+	StepDay   = 24 * time.Hour
+	StepWeek  = 7 * StepDay
+	StepMonth = 30 * StepDay // stands for a calendar month
+)
+
+// firstMessage is when the oldest message until now was.
+func firstMessage(msgs []WindowMessage, now time.Time) time.Time {
+	first := now.UnixMilli()
+	for _, m := range msgs {
+		if m.Timestamp > 0 {
+			first = min(first, m.Timestamp)
+		}
+	}
+	return time.UnixMilli(first).In(now.Location())
+}
+
+// allBuckets cover from first's day to now's: by day for two months, by week
+// for a year and by month beyond, and at least a week of days.
+func allBuckets(first, now time.Time) ([]time.Time, time.Duration) {
+	day := func(t time.Time, d int) time.Time {
+		return time.Date(t.Year(), t.Month(), t.Day()+d, 0, 0, 0, 0, now.Location())
+	}
+	start, step := day(first, 0), StepDay
+	next := func(t time.Time) time.Time { return day(t, 1) }
+	switch {
+	case start.After(day(now, -6)):
+		start = day(now, -6)
+	case start.Before(day(now, -366)):
+		start, step = time.Date(first.Year(), first.Month(), 1, 0, 0, 0, 0, now.Location()), StepMonth
+		next = func(t time.Time) time.Time { return t.AddDate(0, 1, 0) }
+	case start.Before(day(now, -61)):
+		start, step = day(start, -(int(start.Weekday())+6)%7), StepWeek // from a Monday
+		next = func(t time.Time) time.Time { return day(t, 7) }
+	}
+	var starts []time.Time
+	for t := start; !t.After(now); t = next(t) {
+		starts = append(starts, t)
+	}
+	return starts, step
+}
+
+// dashBuckets are the starts of a period's buckets, and their length. first
+// is when the usage began, for RangeAll.
+func dashBuckets(r DashRange, first, now time.Time) ([]time.Time, time.Duration) {
 	midnight := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
 	var starts []time.Time
 	switch r {
+	case RangeAll:
+		return allBuckets(first, now)
 	case Range7d:
 		for d := -6; d <= 0; d++ {
 			day := midnight.AddDate(0, 0, d)
@@ -165,7 +219,7 @@ func dashBuckets(r DashRange, now time.Time) ([]time.Time, time.Duration) {
 		for d := -29; d <= 0; d++ {
 			starts = append(starts, midnight.AddDate(0, 0, d))
 		}
-		return starts, 24 * time.Hour
+		return starts, StepDay
 	}
 	for h := range 24 {
 		starts = append(starts, midnight.Add(time.Duration(h)*time.Hour))
@@ -195,12 +249,18 @@ func dashKey(m WindowMessage, dim DashDim) (key, label, sub, client string) {
 	return model, model, "", ""
 }
 
-// BuildDash folds the messages of the last DashDays days (msgs) into the
-// dashboard q asks for. live, the newest messages, gives the last ten
+// BuildDash folds the messages (msgs) into the dashboard q asks for. live, the newest messages, gives the last ten
 // minutes when it has any; msgs does otherwise.
 func BuildDash(msgs, live []WindowMessage, q DashQuery) Dash {
-	starts, step := dashBuckets(q.Range, q.Now)
+	first := q.Now
+	if q.Range == RangeAll {
+		first = firstMessage(msgs, q.Now)
+	}
+	starts, step := dashBuckets(q.Range, first, q.Now)
 	d := Dash{Range: q.Range, From: starts[0], To: q.Now, Step: step}
+	if q.Range == RangeAll {
+		d.From = first // the first bucket may begin before
+	}
 	fromMs, toMs := d.From.UnixMilli(), q.Now.UnixMilli()
 
 	tabs := map[string]bool{}
@@ -238,8 +298,8 @@ func BuildDash(msgs, live []WindowMessage, q DashQuery) Dash {
 			d.Turns++
 		}
 		d.Turns += m.Turns
-		// a day's bucket holds whole days, whose split is exact
-		d.Estimated = d.Estimated || m.Estimated && q.Range != Range30d
+		// buckets of a day or more hold whole days, whose split is exact
+		d.Estimated = d.Estimated || m.Estimated && step < StepDay
 		agents[tab] = true
 		models[GroupModelID(m.ModelID)] = true
 		hits = append(hits, hit{i, b, m})

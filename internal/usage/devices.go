@@ -207,7 +207,7 @@ func (d Device) read(graph *remoteGraphPayload, hourly *remoteHourlyPayload, now
 	if !g.merged() || !h.merged() {
 		return d
 	}
-	d.Messages = remoteMessages(&graph.UsagePayload, &hourly.HourlyReport, now.AddDate(0, 0, -DashDays), now)
+	d.Messages = remoteMessages(&graph.UsagePayload, &hourly.HourlyReport, now)
 	d.CostIncomplete = g.CostIncomplete
 	if at := min(g.LastSuccessAt, h.LastSuccessAt); at > 0 {
 		d.At = time.Unix(at, 0)

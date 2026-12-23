@@ -269,3 +269,34 @@ func TestGroupCleansInput(t *testing.T) {
 		t.Errorf("ports %v", got)
 	}
 }
+
+// Members get the whole log; an old Wren, which would refuse it, the newest.
+func TestGroupLongLog(t *testing.T) {
+	a, b := newNode(t, "a"), newNode(t, "b")
+	pair(a, b, time.Now().Add(-time.Hour))
+	var msgs []WindowMessage
+	for i := range oldMaxHours + 100 {
+		msgs = append(msgs, msg(time.Duration(i)*time.Hour, "x", 1))
+	}
+	a.log(msgs...)
+	a.round()
+	b.round()
+	if got := b.tokens(); got["a"] != int64(len(msgs)) {
+		t.Errorf("b has %v of %d", got, len(msgs))
+	}
+	d := a.digest(true)
+	old := d.forOld()
+	for _, m := range old.Members {
+		if m.Key != a.id() {
+			continue
+		}
+		if _, ok := m.Hours[msgs[0].Timestamp/hourMs]; len(m.Hours) != oldMaxHours || !ok {
+			t.Errorf("an old device is offered %d hours, the newest %v", len(m.Hours), ok)
+		}
+	}
+	for _, m := range d.Members {
+		if m.Key == a.id() && len(m.Hours) != len(msgs) {
+			t.Errorf("the digest itself lost hours: %d", len(m.Hours))
+		}
+	}
+}

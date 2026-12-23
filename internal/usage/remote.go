@@ -172,10 +172,10 @@ func RemoteErrText(class string) string {
 }
 
 // remoteMessages turns a device's usage by day and model, and by hour, into
-// messages for the dashboard, from the day of from on. The days are exact.
+// messages for the dashboard. The days are exact.
 // No report has hours by model, so when several models share hours the split
 // between them is a fit to both reports' totals, and marked Estimated.
-func remoteMessages(graph *UsagePayload, hourly *HourlyReport, from, now time.Time) []WindowMessage {
+func remoteMessages(graph *UsagePayload, hourly *HourlyReport, now time.Time) []WindowMessage {
 	loc := now.Location()
 	hours := map[string][]HourlyEntry{}
 	for _, h := range hourly.Entries {
@@ -183,10 +183,9 @@ func remoteMessages(graph *UsagePayload, hourly *HourlyReport, from, now time.Ti
 			hours[h.Hour[:10]] = append(hours[h.Hour[:10]], h)
 		}
 	}
-	first := from.In(loc).Format(time.DateOnly)
 	var out []WindowMessage
 	for _, day := range graph.Contributions {
-		if day.Date < first || len(day.Clients) == 0 {
+		if len(day.Clients) == 0 {
 			continue
 		}
 		var slots []HourlyEntry

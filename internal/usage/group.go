@@ -31,6 +31,8 @@ const (
 	groupOfflineAge = groupIdleAge + 2*time.Minute
 	groupSaveEvery  = 5 * time.Minute
 	maxMembers      = 32
+	maxHours        = 24 * 366 * 10 // of a member's log
+	oldMaxHours     = 24 * 40       // what Wren up to 0.5.0 takes: it ignores a member with more
 	hourMs          = int64(time.Hour / time.Millisecond)
 )
 
@@ -87,7 +89,7 @@ func (m *member) flatten() {
 
 type group struct {
 	source  func() (groupSelf, error)       // reads who this PC is and its links
-	scan    func() ([]WindowMessage, error) // reads its log of the last DashDays days
+	scan    func() ([]WindowMessage, error) // reads its log
 	changed func()                          // the other members' usage changed
 	file    string                          // keeps the members between runs, "" for nowhere
 
@@ -460,6 +462,26 @@ func (g *group) digest(live bool) groupDigest {
 	return d
 }
 
+// forOld is the digest with only the newest hours of each member, for a
+// device that takes no more.
+func (d *groupDigest) forOld() *groupDigest {
+	out := *d
+	out.Members = slices.Clone(d.Members)
+	for i := range out.Members {
+		m := &out.Members[i]
+		if len(m.Hours) <= oldMaxHours {
+			continue
+		}
+		keys := slices.Sorted(maps.Keys(m.Hours))
+		hours := make(map[int64]string, oldMaxHours)
+		for _, h := range keys[len(keys)-oldMaxHours:] {
+			hours[h] = m.Hours[h]
+		}
+		m.Hours = hours
+	}
+	return &out
+}
+
 func (d *groupDigest) parts(want groupWant) groupParts {
 	out := groupParts{}
 	for key, hours := range want {
@@ -492,7 +514,7 @@ func (g *group) news(d *groupDigest) []memberDigest {
 	links := g.memberLinks()
 	var fresh []memberDigest
 	for _, m := range d.Members {
-		if m.Key == g.key || !validKey(m.Key) || len(m.Hours) > 24*(DashDays+10) {
+		if m.Key == g.key || !validKey(m.Key) || len(m.Hours) > maxHours {
 			continue
 		}
 		if cur := g.members[m.Key]; cur == nil || m.Rev > cur.Rev {

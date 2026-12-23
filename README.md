@@ -42,7 +42,7 @@ Wren then lives in the tray. **You need** 64-bit Windows 11, 22H2 or newer. The 
 
 ### AI usage
 
-- **Tokens, requests and cost** for today, 7 days or 30 days, by model, provider or agent.
+- **Tokens, requests and cost** for today, 7 days, 30 days or all time, by model, provider or agent.
 - **Device group**: link your PCs once, and each shows the usage of all of them, together or one by one. Usage shared from [Syrtis](https://github.com/Nanako0129/Syrtis-Windows) on a PC or Mac can be read too, as totals.
 
 <p align="center">

@@ -50,6 +50,7 @@ type groupHello struct {
 	Key     string `json:"key,omitempty"`
 	Proof   []byte `json:"proof,omitempty"`
 	Denied  bool   `json:"denied,omitempty"`
+	AllTime bool   `json:"allTime,omitempty"` // takes logs of any length, see oldMaxHours
 }
 
 var groupTLS = sync.OnceValues(func() (*tls.Config, error) {
@@ -96,6 +97,12 @@ func groupProof(conn *tls.Conn, private *ecdh.PrivateKey, other, role, client, s
 	mac := hmac.New(sha256.New, key)
 	mac.Write([]byte(role + "|" + client + "|" + server))
 	return mac.Sum(nil), nil
+}
+
+// groupConn is a connection to a proven member.
+type groupConn struct {
+	*tls.Conn
+	allTime bool // from its hello
 }
 
 type frameBuffer []byte
@@ -239,7 +246,7 @@ func (g *group) answer(raw net.Conn) error {
 		return err
 	}
 	_ = raw.SetDeadline(time.Now().Add(groupTimeout))
-	if err := writeFrame(c, groupHello{Version: groupVersion, Proof: mine}); err != nil {
+	if err := writeFrame(c, groupHello{Version: groupVersion, Proof: mine, AllTime: true}); err != nil {
 		return err
 	}
 
@@ -253,7 +260,11 @@ func (g *group) answer(raw net.Conn) error {
 	g.mu.Lock()
 	digest := g.digest(false)
 	g.mu.Unlock()
-	if err := writeFrame(c, &digest); err != nil {
+	sent := &digest
+	if !hello.AllTime {
+		sent = digest.forOld()
+	}
+	if err := writeFrame(c, sent); err != nil {
 		return err
 	}
 	asked, err := readFrame[groupWant](c, packedLimit, frameLimit)
@@ -283,6 +294,9 @@ func (g *group) exchange(key string, addrs []string, digest *groupDigest) error 
 		return err
 	}
 	defer c.Close()
+	if !c.allTime {
+		digest = digest.forOld()
+	}
 	_ = c.SetDeadline(time.Now().Add(groupTimeout))
 	if err := writeFrame(c, digest); err != nil {
 		return err
@@ -312,9 +326,9 @@ func (g *group) exchange(key string, addrs []string, digest *groupDigest) error 
 
 // connect tries all addresses at once and keeps the first connection whose
 // other end proves to be the device.
-func (g *group) connect(key string, addrs []string) (*tls.Conn, error) {
+func (g *group) connect(key string, addrs []string) (*groupConn, error) {
 	type result struct {
-		c   *tls.Conn
+		c   *groupConn
 		err error
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -345,7 +359,7 @@ func (g *group) connect(key string, addrs []string) (*tls.Conn, error) {
 	return nil, err
 }
 
-func (g *group) connectTo(key, addr string) (*tls.Conn, error) {
+func (g *group) connectTo(key, addr string) (*groupConn, error) {
 	cfg, err := groupTLS()
 	if err != nil {
 		return nil, err
@@ -356,42 +370,44 @@ func (g *group) connectTo(key, addr string) (*tls.Conn, error) {
 	}
 	_ = raw.SetDeadline(time.Now().Add(groupHelloTimeout))
 	c := tls.Client(raw, cfg)
-	if err := g.introduce(c, key); err != nil {
+	hello, err := g.introduce(c, key)
+	if err != nil {
 		_ = raw.Close()
 		return nil, err
 	}
-	return c, nil
+	return &groupConn{Conn: c, allTime: hello.AllTime}, nil
 }
 
-func (g *group) introduce(c *tls.Conn, key string) error {
+// introduce proves both ends to each other and returns the other's hello.
+func (g *group) introduce(c *tls.Conn, key string) (groupHello, error) {
 	if err := c.Handshake(); err != nil {
-		return err
+		return groupHello{}, err
 	}
 	g.mu.Lock()
 	private, self := g.self.Private, g.key
 	g.mu.Unlock()
 	mine, err := groupProof(c, private, key, "client", self, key)
 	if err != nil {
-		return err
+		return groupHello{}, err
 	}
-	if err := writeFrame(c, groupHello{Version: groupVersion, Key: self, Proof: mine}); err != nil {
-		return err
+	if err := writeFrame(c, groupHello{Version: groupVersion, Key: self, Proof: mine, AllTime: true}); err != nil {
+		return groupHello{}, err
 	}
 	hello, err := readFrame[groupHello](c, helloLimit, helloLimit)
 	if err != nil {
-		return err
+		return groupHello{}, err
 	}
 	if hello.Denied {
-		return errGroupDenied
+		return hello, errGroupDenied
 	}
 	want, err := groupProof(c, private, key, "server", self, key)
 	if err != nil {
-		return err
+		return groupHello{}, err
 	}
 	if !hmac.Equal(want, hello.Proof) {
-		return errors.New("another device answered")
+		return hello, errors.New("another device answered")
 	}
-	return nil
+	return hello, nil
 }
 
 // groupFile is the group between runs, so a device that is off still counts.

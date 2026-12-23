@@ -46,13 +46,8 @@ func (d *Dashboard) SetView(rng, dim, metric, mode int) {
 	d.rng, d.dim, d.metric, d.mode = rng, dim, metric, mode
 }
 
-// SetRange chooses the period (0=today, 1=7d, 2=30d).
-func (d *Dashboard) SetRange(rng int) {
-	if rng < 0 || rng > 2 {
-		rng = 0
-	}
-	d.rng = rng
-}
+// SetRange chooses the period, a usage.DashRange.
+func (d *Dashboard) SetRange(rng int) { d.rng = usage.ValidRange(rng) }
 
 // Reset forgets the pointer's place as the window opens.
 func (d *Dashboard) Reset() { d.hovSeries = "" }
@@ -117,7 +112,7 @@ func (d *Dashboard) header(c *ui.Context, dash *usage.Dash, now time.Time) {
 		}
 		ui.Text(c, periodCaption(dash, now)).FontSize(12.5).TextColor(pal.faint).FontFeatures("tnum").SingleLine().Grow(1).Basis(0).MinWidth(0)
 		d.devicePicker(c)
-		if d.seg(c, "range", []string{"今天", "7 天", "30 天"}, &d.rng) && d.OnRangeChange != nil {
+		if d.seg(c, "range", []string{"今天", "7 天", "30 天", "全部"}, &d.rng) && d.OnRangeChange != nil {
 			d.OnRangeChange(d.rng)
 		}
 		tip := "重新整理 (Ctrl+R)"
@@ -131,9 +126,16 @@ func (d *Dashboard) header(c *ui.Context, dash *usage.Dash, now time.Time) {
 	})
 }
 
-// periodCaption names the period: today from midnight, or its days.
+// periodCaption names the period: today from midnight, or its days, with
+// the years once they differ.
 func periodCaption(dash *usage.Dash, now time.Time) string {
-	md := func(t time.Time) string { return fmt.Sprintf("%d月%d日", t.Month(), t.Day()) }
+	md := func(t time.Time) string {
+		s := fmt.Sprintf("%d月%d日", t.Month(), t.Day())
+		if dash.From.Year() != now.Year() {
+			s = fmt.Sprintf("%d年", t.Year()) + s
+		}
+		return s
+	}
 	if dash.Range == usage.RangeToday {
 		return md(now) + " 00:00 – " + now.Format("15:04")
 	}
@@ -407,7 +409,6 @@ func (d *Dashboard) chart(c *ui.Context, dash *usage.Dash) {
 	}
 	hovKey := d.hovSeries
 	buckets := dash.Buckets
-	rng := dash.Range
 	box.Draw(func(pt *ui.Painter, r ui.Rect) {
 		plot := ui.Rect{X: r.X + axisW, Y: r.Y + chartT, W: r.W - axisW, H: r.H - axisH - chartT}
 		if plot.W <= 0 || plot.H <= 0 {
@@ -427,12 +428,12 @@ func (d *Dashboard) chart(c *ui.Context, dash *usage.Dash) {
 			pt.RichText(plot.X-10-w, y-h/2, 0, lbl)
 		}
 		slot := plot.W / float32(n)
-		for i, b := range buckets {
+		for i := range buckets {
 			sx := plot.X + float32(i)*slot
 			if i == hov {
 				pt.Fill(ui.Rect{X: sx + 1, Y: plot.Y - chartT, W: slot - 2, H: plot.H + chartT}, pal.row, 8)
 			}
-			if lbl := bucketTick(rng, i, b.Start); lbl != "" {
+			if lbl := bucketTick(dash, i); lbl != "" {
 				s := ui.Span{Text: lbl, Font: sans, Size: 11.5, Color: pal.faint}
 				w, _ := pt.MeasureText(0, s)
 				pt.RichText(sx+slot/2-w/2, plot.Y+plot.H+7, 0, s)
@@ -563,7 +564,7 @@ func (d *Dashboard) tooltip(c *ui.Context, dash *usage.Dash, i int, x, w float32
 	ui.Column(c.Key("dtip")).Absolute().Left(x).Top(0).Width(w).Gap(6).Padding(10, 12).Radius(12).IgnoreInput(true).
 		Background(bg).Border(1, pal.edge).Shadow(0, 8, 24, 0, pal.shadow.Alpha(0.3)).Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Baseline).Children(func() {
-			ui.Text(c, bucketTitle(dash, b.Start)).FontSize(12.5).FontWeight(600).SingleLine()
+			ui.Text(c, bucketTitle(dash, i)).FontSize(12.5).FontWeight(600).SingleLine()
 			ui.Spacer(c)
 			ui.Text(c, metricValue(b.Total, metric)).FontSize(12.5).FontWeight(600).FontFeatures("tnum").SingleLine()
 		})
@@ -705,17 +706,31 @@ func niceTicks(hi float64) (step float64, n int) {
 	return step, int(math.Ceil(hi/step - 1e-9))
 }
 
+// allTicks is about how many labels the x axis has room for over all time.
+const allTicks = 8
+
 // bucketTick labels some buckets on the x axis: every other hour today,
-// each day's start over 7 days, every fifth day over 30.
-func bucketTick(r usage.DashRange, i int, t time.Time) string {
-	switch r {
+// each day's start over 7 days, every fifth day over 30, and a few evenly
+// apart over all time.
+func bucketTick(dash *usage.Dash, i int) string {
+	t := dash.Buckets[i].Start
+	md := fmt.Sprintf("%d/%d", t.Month(), t.Day())
+	switch dash.Range {
+	case usage.RangeAll:
+		if every := (len(dash.Buckets) + allTicks - 1) / allTicks; i%every != 0 {
+			return ""
+		}
+		if dash.Step == usage.StepMonth {
+			return fmt.Sprintf("%d/%d", t.Year(), t.Month())
+		}
+		return md
 	case usage.Range7d:
 		if t.Hour() == 0 {
-			return fmt.Sprintf("%d/%d", t.Month(), t.Day())
+			return md
 		}
 	case usage.Range30d:
 		if i%5 == 0 || i == 29 {
-			return fmt.Sprintf("%d/%d", t.Month(), t.Day())
+			return md
 		}
 	default:
 		if i%2 == 0 {
@@ -726,13 +741,19 @@ func bucketTick(r usage.DashRange, i int, t time.Time) string {
 }
 
 // bucketTitle names a bucket in its tooltip.
-func bucketTitle(dash *usage.Dash, t time.Time) string {
-	end := t.Add(dash.Step)
-	switch dash.Range {
-	case usage.Range30d:
-		return fmt.Sprintf("%d月%d日", t.Month(), t.Day())
-	case usage.Range7d:
-		return fmt.Sprintf("%d月%d日 %s – %s", t.Month(), t.Day(), t.Format("15:04"), end.Format("15:04"))
+func bucketTitle(dash *usage.Dash, i int) string {
+	t := dash.Buckets[i].Start
+	md := func(t time.Time) string { return fmt.Sprintf("%d月%d日", t.Month(), t.Day()) }
+	hours := t.Format("15:04") + " – " + t.Add(dash.Step).Format("15:04")
+	switch {
+	case dash.Step == usage.StepMonth:
+		return fmt.Sprintf("%d年%d月", t.Year(), t.Month())
+	case dash.Step == usage.StepWeek:
+		return md(t) + " – " + md(t.AddDate(0, 0, 6))
+	case dash.Step == usage.StepDay:
+		return md(t)
+	case dash.Range == usage.Range7d:
+		return md(t) + " " + hours
 	}
-	return t.Format("15:04") + " – " + end.Format("15:04")
+	return hours
 }
