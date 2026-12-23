@@ -3,7 +3,6 @@ package popup
 import (
 	"fmt"
 	"log"
-	"math"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -23,13 +22,13 @@ import (
 
 const (
 	LauncherWidth = 680
-	// LauncherMaxHeight is the panel's tallest: the search bar over the
-	// results at their tallest. The window keeps this height.
-	LauncherMaxHeight = 64 + 1 + 4 + 468 + 10
-	gridCols          = 7
-	maxApps           = 6
-	maxFiles          = 5
-	maxProcs          = 8
+	// LauncherHeight is the panel's height, whatever it shows; results that
+	// do not fit scroll.
+	LauncherHeight = 547
+	gridCols       = 7
+	maxApps        = 6
+	maxFiles       = 5
+	maxProcs       = 8
 )
 
 // Launcher is the search window's state. All fields are used on the main
@@ -42,7 +41,6 @@ type Launcher struct {
 	Hide    func()
 	HideNow func()       // immediate hide without fade-out, used on launch
 	Post    func(func()) // runs fn on the main thread and redraws
-	Resize  func(h int)  // tells the window the panel's height, which takes the mouse
 	Look
 
 	query     string
@@ -65,9 +63,6 @@ type Launcher struct {
 	input     ui.Handle
 	wantFocus bool
 	launched  bool            // prevents duplicate launches while dismissing
-	height    int             // the panel's height last told to Resize
-	natural   float64         // the content's own height
-	hs        Spring          // the panel's height, following natural
 	stat      map[string]bool // remembered files found, this opening
 	ptrX      float32         // last pointer X relative to panel
 	ptrY      float32         // last pointer Y relative to panel
@@ -153,9 +148,7 @@ func (l *Launcher) Reset() {
 	l.files, l.filesQ, l.compose, l.stat = nil, "", "", nil
 	l.wantFocus = true
 	l.launched = false
-	l.height, l.natural = 0, 0
 	l.menu = ctxMenu{}
-	l.hs.Reset() // the first height after opening is taken at once, the next spring
 }
 
 func (l *Launcher) View(c *ui.Context) {
@@ -164,52 +157,22 @@ func (l *Launcher) View(c *ui.Context) {
 	l.refresh()
 	l.keys(c)
 
-	// The window keeps its largest size; the panel's height springs to its
-	// content's inside it, so the window itself never resizes.
-	if l.natural > 0 {
-		l.hs.To(l.natural, false)
-	} else {
-		l.hs.To(64, false) // the search bar, until the content is measured
-	}
-	if l.hs.Step() {
-		c.Invalidate()
-	}
-	h := int(l.hs.X + 0.5)
-	if l.menu.open {
-		if bottom := int(l.menu.y + l.menu.height() + 8); bottom > h {
-			h = bottom
-		}
-	}
-	if h != l.height && l.Resize != nil {
-		l.height = h
-		l.Resize(h)
-	}
-	root := frame(c, LauncherShell, pal, l.Dim, l.Hide).Grow(0).Height(float32(l.hs.X)).MinHeight(float32(l.hs.X)).Clip().FontSize(13)
+	root := frame(c, LauncherShell, pal, l.Dim, l.Hide).Clip().FontSize(13)
 	if px, py, ok := root.PointerPosition(); ok {
 		l.ptrX, l.ptrY = px, py
 	}
 	root.Children(func() {
-		content := ui.Column(c.Key("lcontent")).Absolute().Top(0).Left(0).Right(0)
-		content.Draw(func(_ *ui.Painter, r ui.Rect) {
-			if n := float64(r.H); math.Abs(n-l.natural) > 0.25 {
-				l.natural = n
-				l.hs.To(n, false)
-				c.Invalidate()
+		l.searchBar(c)
+		if len(l.rows) == 0 {
+			return
+		}
+		body := ui.Scroll(c.Key("results")).Grow(1).Basis(0).MinHeight(0).Scrollbars(false).Padding(4, 10, 0).MarginBottom(10)
+		body.Children(func() {
+			if l.text() == "" {
+				l.recent(c)
+			} else {
+				l.results(c)
 			}
-		})
-		content.Children(func() {
-			l.searchBar(c)
-			if len(l.rows) == 0 {
-				return
-			}
-			body := ui.Scroll(c.Key("results")).MaxHeight(468).Scrollbars(false).Padding(4, 10, 0).MarginBottom(10)
-			body.Children(func() {
-				if l.text() == "" {
-					l.recent(c)
-				} else {
-					l.results(c)
-				}
-			})
 		})
 	})
 	if l.menu.open {
@@ -999,7 +962,7 @@ func (l *Launcher) openMenu(e entry) {
 	if m.x < 8 {
 		m.x = 8
 	}
-	if maxY := float32(LauncherMaxHeight) - m.height() - 8; m.y > maxY {
+	if maxY := float32(LauncherHeight) - m.height() - 8; m.y > maxY {
 		m.y = maxY
 	}
 	if m.y < 8 {

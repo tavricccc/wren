@@ -182,7 +182,7 @@ func TestLauncherContextMenuItemsAndClamp(t *testing.T) {
 
 	// Open near bottom-right corner; menu position must be clamped inside panel bounds.
 	l.ptrX = LauncherWidth - 10
-	l.ptrY = LauncherMaxHeight - 10
+	l.ptrY = LauncherHeight - 10
 	l.openMenu(e)
 	if !l.menu.open {
 		t.Fatal("expected menu to be open")
@@ -190,8 +190,8 @@ func TestLauncherContextMenuItemsAndClamp(t *testing.T) {
 	if l.menu.x+ctxMenuWidth > LauncherWidth-8 {
 		t.Errorf("menu x=%v overflows panel width %d", l.menu.x, LauncherWidth)
 	}
-	if l.menu.y+l.menu.height() > LauncherMaxHeight-8 {
-		t.Errorf("menu y=%v h=%v overflows panel max height %d", l.menu.y, l.menu.height(), LauncherMaxHeight)
+	if l.menu.y+l.menu.height() > LauncherHeight-8 {
+		t.Errorf("menu y=%v h=%v overflows panel max height %d", l.menu.y, l.menu.height(), LauncherHeight)
 	}
 
 	// Reset must close the menu.

@@ -14,8 +14,7 @@ import (
 )
 
 // The launcher window: a search box over results, centered in the upper
-// part of the display under the pointer. The window keeps its largest size
-// and the panel grows and shrinks with its content inside it.
+// part of the display under the pointer. Its size is fixed; results scroll.
 
 // setLauncher turns the launcher on or off as the settings say: on, it is
 // made the first time and gets its hotkey and Win key; off, it hides and
@@ -50,19 +49,16 @@ func (a *app) makeLauncher() {
 		Transparent:   true,
 		DisableShadow: true,
 		Width:         popup.LauncherWidth + popup.LauncherShell.PadX(),
-		Height:        popup.LauncherMaxHeight + popup.LauncherShell.PadY(),
+		Height:        popup.LauncherHeight + popup.LauncherShell.PadY(),
 		DisableResize: true,
 		Content:       ui.View(a.lau.View),
 	})
 	a.lau.Hide = func() { a.lmo.hide() }
 	a.lau.HideNow = func() { a.lmo.hideNow() }
 	a.lau.Post = func(fn func()) { mygo.RunOnMain(func() { a.lwin.Update(fn) }) }
-	// The window stays at its largest; only the panel takes the mouse, so
-	// clicks around it reach what is behind.
-	a.lau.Resize = func(h int) {
-		sh := popup.LauncherShell
-		a.lwin.SetInputRegion([]mygo.Rectangle{{X: int(sh.Pad[0]), Y: int(sh.Pad[1]), Width: popup.LauncherWidth, Height: max(h, 1)}})
-	}
+	// Only the panel takes the mouse; around it, clicks reach what is behind.
+	sh := popup.LauncherShell
+	a.lwin.SetInputRegion([]mygo.Rectangle{{X: int(sh.Pad[0]), Y: int(sh.Pad[1]), Width: popup.LauncherWidth, Height: popup.LauncherHeight}})
 	a.lwin.OnClose(func(e *mygo.CloseEvent) {
 		if !a.quitting {
 			e.PreventDefault()
