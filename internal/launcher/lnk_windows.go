@@ -104,51 +104,114 @@ func indirect(s string) string {
 	return windows.UTF16ToString(buf)
 }
 
-// lnkTarget reads the local target path of a shell link (MS-SHLLINK),
-// or "" for links without one (advertised MSI shortcuts, URLs…).
+// lnkTarget reads the target path of a shell link (MS-SHLLINK), or "" for
+// links without one (advertised MSI shortcuts, URLs…). Windows' own
+// shortcuts (mstsc, magnify…) have no local path, only one with
+// environment variables, such as %windir%\system32\mstsc.exe.
 func lnkTarget(path string) string {
 	b, err := os.ReadFile(path)
-	if err != nil || len(b) < 0x4C || binary.LittleEndian.Uint32(b) != 0x4C {
+	if err != nil {
+		return ""
+	}
+	return parseLnkTarget(b)
+}
+
+const (
+	lnkHasIDList    = 0x1
+	lnkHasLinkInfo  = 0x2
+	lnkIsUnicode    = 0x80
+	lnkEnvBlock     = 0xA0000001 // EnvironmentVariableDataBlock
+	lnkEnvBlockSize = 0x314
+)
+
+func parseLnkTarget(b []byte) string {
+	if len(b) < 0x4C || binary.LittleEndian.Uint32(b) != 0x4C {
 		return ""
 	}
 	flags := binary.LittleEndian.Uint32(b[0x14:])
-	off := 0x4C
-	if flags&0x1 != 0 { // HasLinkTargetIDList
-		if off+2 > len(b) {
+	b = b[0x4C:]
+	// skip drops the next n bytes, and reports whether there were as many.
+	skip := func(n int) bool {
+		if n < 0 || n > len(b) {
+			return false
+		}
+		b = b[n:]
+		return true
+	}
+	if flags&lnkHasIDList != 0 {
+		if len(b) < 2 || !skip(2+int(binary.LittleEndian.Uint16(b))) {
 			return ""
 		}
-		off += 2 + int(binary.LittleEndian.Uint16(b[off:]))
 	}
-	if flags&0x2 == 0 || off+28 > len(b) { // HasLinkInfo
+	if flags&lnkHasLinkInfo != 0 {
+		if len(b) < 4 {
+			return ""
+		}
+		info := b
+		size := int(binary.LittleEndian.Uint32(b))
+		if !skip(size) {
+			return ""
+		}
+		if p := linkInfoPath(info[:size]); p != "" {
+			return p
+		}
+	}
+	// name, relative path, working directory, arguments, icon location
+	for flag := uint32(0x4); flag <= 0x40; flag <<= 1 {
+		if flags&flag == 0 {
+			continue
+		}
+		if len(b) < 2 {
+			return ""
+		}
+		n := int(binary.LittleEndian.Uint16(b))
+		if flags&lnkIsUnicode != 0 {
+			n *= 2
+		}
+		if !skip(2 + n) {
+			return ""
+		}
+	}
+	for len(b) >= 8 {
+		size := int(binary.LittleEndian.Uint32(b))
+		if size < 8 || size > len(b) {
+			break
+		}
+		if binary.LittleEndian.Uint32(b[4:]) == lnkEnvBlock && size >= lnkEnvBlockSize {
+			return utf16At(b[8+260 : lnkEnvBlockSize]) // after the ANSI copy
+		}
+		b = b[size:]
+	}
+	return ""
+}
+
+// linkInfoPath is the local path in a LinkInfo structure, or "".
+func linkInfoPath(li []byte) string {
+	if len(li) < 28 {
 		return ""
 	}
-	li := b[off:]
-	size := int(binary.LittleEndian.Uint32(li))
-	header := binary.LittleEndian.Uint32(li[4:])
-	if size > len(li) {
-		return ""
-	}
-	li = li[:size]
-	if header >= 0x24 && len(li) >= 0x24 {
+	if header := binary.LittleEndian.Uint32(li[4:]); header >= 0x24 && len(li) >= 0x24 {
 		if o := int(binary.LittleEndian.Uint32(li[28:])); o > 0 && o < len(li) {
-			var u []uint16
-			for i := o; i+1 < len(li); i += 2 {
-				c := binary.LittleEndian.Uint16(li[i:])
-				if c == 0 {
-					break
-				}
-				u = append(u, c)
-			}
-			return string(utf16.Decode(u))
+			return utf16At(li[o:])
 		}
 	}
 	o := int(binary.LittleEndian.Uint32(li[16:]))
 	if o <= 0 || o >= len(li) {
 		return ""
 	}
-	end := o
-	for end < len(li) && li[end] != 0 {
-		end++
+	s, _, _ := strings.Cut(string(li[o:]), "\x00")
+	return s // ANSI; program paths are nearly always ASCII
+}
+
+// utf16At decodes the NUL-terminated UTF-16 string b starts with.
+func utf16At(b []byte) string {
+	var u []uint16
+	for i := 0; i+1 < len(b); i += 2 {
+		c := binary.LittleEndian.Uint16(b[i:])
+		if c == 0 {
+			break
+		}
+		u = append(u, c)
 	}
-	return string(li[o:end]) // ANSI; program paths are nearly always ASCII
+	return string(utf16.Decode(u))
 }
