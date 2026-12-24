@@ -115,7 +115,7 @@ func (a *app) place() {
 	cx, cy := x-fx, y-fy
 	a.panel.Update(func() { a.pop.CompactAt = ui.Point{X: float32(cx), Y: float32(cy)} })
 	a.pmo.setAnchor(fx, fy, slideDY)
-	a.panel.SetPosition(fx-int(popup.PopupShell.Pad[0]), fy-int(popup.PopupShell.Pad[1]))
+	a.pmo.setBounds()
 	if os.Getenv("WINGO_DEBUG") != "" {
 		d := mygo.Screen.DisplayNearestPoint(pt)
 		log.Printf("display %+v after=%+v", d, a.panel.Bounds())
@@ -146,7 +146,6 @@ func (a *app) placeTrayMenu() {
 	x = max(area.X+gap, min(x, area.X+area.Width-w-gap))
 	y = max(area.Y+gap, min(y, area.Y+area.Height-h-gap))
 	a.tmo.setAnchor(x, y, slideDY)
-	a.trayWin.SetPosition(x-int(popup.TrayMenuShell.Pad[0]), y-int(popup.TrayMenuShell.Pad[1]))
 }
 
 func (a *app) showTrayMenu() {
@@ -263,8 +262,8 @@ func (a *app) ready() {
 	}
 	a.makePanel()
 	a.makeTrayMenu()
-	a.pmo = newMotion(a.panel, &a.pop.Look, popup.PopupShell, popup.FullWidth)
-	a.tmo = newMotion(a.trayWin, &a.trayMenu.Look, popup.TrayMenuShell, popup.TrayMenuWidth)
+	a.pmo = newMotion(a.panel, &a.pop.Look, popup.PopupShell, popup.FullWidth, popup.FullHeight)
+	a.tmo = newMotion(a.trayWin, &a.trayMenu.Look, popup.TrayMenuShell, popup.TrayMenuWidth, popup.TrayMenuMaxHeight)
 	a.pmo.onHidden, a.tmo.onHidden = a.trimSoon, a.trimSoon
 
 	// Start Syrtis usage engine background service (env vars applied before first FFI call).

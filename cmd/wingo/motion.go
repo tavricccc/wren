@@ -48,12 +48,12 @@ var (
 	easeSmooth = popup.EaseSmooth
 )
 
-// newMotion moves win, whose panel is width DIPs wide inside shell.
+// newMotion moves win, whose panel is width by height DIPs inside shell.
 // Dim starts at 0.998 (opacity 0.002 > 0.001) so the window's initial hidden
 // GPU frame actually paints—warming D3D11 pipelines, fonts, and the shared
 // glyph atlas—while remaining visually invisible when first uncloaked.
-func newMotion(win *mygo.Window, look *popup.Look, shell popup.Shell, width int) *motion {
-	m := &motion{win: win, look: look, shell: shell, width: width}
+func newMotion(win *mygo.Window, look *popup.Look, shell popup.Shell, width, height int) *motion {
+	m := &motion{win: win, look: look, shell: shell, width: width, h: float64(height)}
 	m.look.Dim = 0.998
 	return m
 }
@@ -141,7 +141,7 @@ func (m *motion) resize(h int) {
 	m.target = float64(h)
 	if !m.sized || !m.win.IsVisible() {
 		m.sized, m.h, m.v = true, m.target, 0
-		m.setSize()
+		m.setBounds()
 		return
 	}
 	if !m.resizing {
@@ -210,17 +210,23 @@ func (m *motion) stepResize() {
 	if math.Abs(m.h-m.target) < 0.3 && math.Abs(m.v) < 1 {
 		m.h, m.resizing = m.target, false
 	}
-	m.setSize()
+	m.setBounds()
 }
 
-func (m *motion) setSize() {
-	h := int(math.Round(m.h))
-	m.win.SetContentSize(m.width+m.shell.PadX(), h+m.shell.PadY())
+// setBounds places the window with its size, never the position alone:
+// that would keep the size the window has, which is wrong after a hidden
+// window went from one display to another of a different scale.
+func (m *motion) setBounds() {
+	m.win.SetBounds(mygo.Rectangle{
+		X:      m.baseX - int(m.shell.Pad[0]),
+		Y:      m.baseY - int(m.shell.Pad[1]) + int(math.Round(m.offset)),
+		Width:  m.width + m.shell.PadX(),
+		Height: int(math.Round(m.h)) + m.shell.PadY(),
+	})
 }
 
 func (m *motion) apply() {
-	x, y := m.baseX-int(m.shell.Pad[0]), m.baseY-int(m.shell.Pad[1])
-	m.win.SetPosition(x, y+int(math.Round(m.offset)))
+	m.setBounds()
 	m.look.Dim = float32(1 - m.opacity)
 	m.win.Invalidate()
 }

@@ -22,7 +22,7 @@ import (
 func (a *app) setLauncher() {
 	if !a.prefs.NoLauncher && a.lau == nil {
 		a.makeLauncher()
-		a.lmo = newMotion(a.lwin, &a.lau.Look, popup.LauncherShell, popup.LauncherWidth)
+		a.lmo = newMotion(a.lwin, &a.lau.Look, popup.LauncherShell, popup.LauncherWidth, popup.LauncherHeight)
 		a.lmo.onHidden = a.trimSoon
 	}
 	if a.prefs.NoLauncher {
@@ -104,7 +104,6 @@ func (a *app) showLauncher(q string) {
 		x := area.X + (area.Width-popup.LauncherWidth)/2
 		y := area.Y + area.Height/5
 		a.lmo.setAnchor(x, y, -14)
-		a.lwin.SetPosition(x-int(popup.LauncherShell.Pad[0]), y-int(popup.LauncherShell.Pad[1]))
 	}
 	a.lmo.show()
 	if os.Getenv("WINGO_SHOT") == "" {
